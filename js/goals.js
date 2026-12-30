@@ -2,9 +2,10 @@
 //
 //   goal    { id, metric, period: 'daily' | 'weekly', end: last day or null }
 //   cutoff  { id, goal, start, great, good, seq }   one per version; a change adds a new one
+//           Weight versions also hold `better`. For a range, great and good are each [low, high].
 
 import * as D from './dates.js';
-import { sleepId, daySummary, prayerId, PRAYERS } from './changes.js';
+import { sleepId, daySummary, weightId, prayerId, PRAYERS } from './changes.js';
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -39,14 +40,27 @@ export const METRICS = {
     value: (e, day) => { const n = night(e, day); return n ? D.sleepMinutes(day, n.bed, n.wake) : null; } },
   zynMg: { name: 'Zyn mg', card: 'zyn', input: 'number', better: 'lower', week: 'total',
     format: (v) => `${round1(v)} mg`, toInput: String, parse: Number, value: zyn('mg') },
+  drinks: { name: 'Drinks', card: 'alcohol', input: 'number', better: 'lower', week: 'total',
+    format: (v) => String(round1(v)), toInput: String, parse: Number,
+    value: (e, day) => { const s = daySummary(e, 'alcohol', day); return s.logged ? s.count : null; } },
   prayer: { name: 'Prayers', card: 'prayer', input: 'number', better: 'higher', week: 'total', most: 3,
     format: (v) => String(round1(v)), toInput: String, parse: Number,
     // Once one prayer is answered, any left unanswered count as not done.
     value: (e, day) => { const p = e.get(prayerId(day)); return p ? Object.keys(PRAYERS).filter((k) => p[k]).length : null; } },
+  // Only the weekly average is rated, and each version says which direction is better.
+  weight: { name: 'Weight', card: 'weight', input: 'number', better: null, week: 'average', round: round1, weeklyOnly: true,
+    format: (v) => `${v.toFixed(1)} lb`, toInput: String, parse: Number,
+    value: (e, day) => e.get(weightId(day))?.pounds ?? null },
 };
 export const METRIC_ORDER = Object.keys(METRICS);
 
+export const betterOf = (metric, cutoff) => cutoff?.better ?? metric.better;
+
 export function rate(better, value, cutoff) {
+  if (better === 'range') {
+    const inside = ([low, high]) => value >= low && value <= high;
+    return inside(cutoff.great) ? 'great' : inside(cutoff.good) ? 'good' : 'bad';
+  }
   const reaches = better === 'higher' ? (limit) => value >= limit : (limit) => value <= limit;
   return reaches(cutoff.great) ? 'great' : reaches(cutoff.good) ? 'good' : 'bad';
 }
@@ -93,7 +107,7 @@ export function dayResult(data, goal, day, today) {
   const cutoff = cutoffOn(data, goal, day);
   return {
     day, value, cutoff, future: day > today, soFar: day === today,
-    rating: goal.period === 'daily' && value !== null && cutoff ? rate(metric.better, value, cutoff) : null,
+    rating: goal.period === 'daily' && value !== null && cutoff ? rate(betterOf(metric, cutoff), value, cutoff) : null,
   };
 }
 
@@ -109,9 +123,9 @@ export function weekResult(data, goal, monday, today, through = D.addDays(monday
     return { days, soFar, logged: rated.length, onTarget: rated.filter((d) => d.rating !== 'bad').length };
   }
   const sum = counted.reduce((s, d) => s + d.value, 0);
-  const value = !counted.length ? null : metric.week === 'total' ? round1(sum) : Math.round(sum / counted.length);
+  const value = !counted.length ? null : metric.week === 'total' ? round1(sum) : (metric.round ?? Math.round)(sum / counted.length);
   const cutoff = cutoffOn(data, goal, monday);
-  return { days, soFar, logged: counted.length, value, cutoff, rating: value !== null && cutoff ? rate(metric.better, value, cutoff) : null };
+  return { days, soFar, logged: counted.length, value, cutoff, rating: value !== null && cutoff ? rate(betterOf(metric, cutoff), value, cutoff) : null };
 }
 
 /** Whether a goal belongs on a day's or week's summary. */
@@ -120,14 +134,21 @@ export const activeOn = (data, goal, day) => cutoffOn(data, goal, day) !== null;
 // ---------- changes, in the same shape as changes.js ----------
 
 const nextSeq = (data) => Math.max(0, ...[...data.cutoffs.values()].map((c) => c.seq)) + 1;
-const cutoffEdit = (goal, start, great, good, seq) => {
+const cutoffEdit = (goal, { start, great, good, better }, seq) => {
   const id = newId();
-  return { store: 'cutoffs', id, before: null, after: { id, goal, start, great, good, seq } };
+  return { store: 'cutoffs', id, before: null, after: { id, goal, start, great, good, ...(better && { better }), seq } };
 };
 
 /** Why these cutoffs cannot be used, or '' when they can. */
-export function cutoffProblem(metricKey, great, good, period = 'daily') {
-  const { better, input, most } = METRICS[metricKey];
+export function cutoffProblem(metricKey, great, good, period = 'daily', chosen) {
+  const { input, most } = METRICS[metricKey];
+  const better = chosen ?? METRICS[metricKey].better;
+  if (better === 'range') {
+    if (![...great, ...good].every(Number.isFinite)) return 'Fill in the low and high for both Great and Good.';
+    if (great[0] < 0 || good[0] < 0) return 'Cutoffs cannot be below zero.';
+    if (great[0] > great[1] || good[0] > good[1]) return 'Each low should be the same as its high or lower.';
+    return good[0] > great[0] || good[1] < great[1] ? 'The Good range should contain the Great range.' : '';
+  }
   const limit = most && most * (period === 'weekly' ? 7 : 1);
   if (![great, good].every(Number.isFinite)) return 'Fill in both Great and Good.';
   if (great < 0 || good < 0) return 'Cutoffs cannot be below zero.';
@@ -139,18 +160,18 @@ export function cutoffProblem(metricKey, great, good, period = 'daily') {
   return '';
 }
 
-export function addGoal(data, { metric, period, start, great, good }) {
+export function addGoal(data, { metric, period, ...first }) {
   const id = newId();
   return { label: `${METRICS[metric].name} goal added`, edits: [
     { store: 'goals', id, before: null, after: { id, metric, period, end: null } },
-    cutoffEdit(id, start, great, good, nextSeq(data)),
+    cutoffEdit(id, first, nextSeq(data)),
   ] };
 }
 
 /** Adds one or more new versions. Existing versions are never touched. */
 export function addVersions(data, goalId, steps, label) {
   const seq = nextSeq(data);
-  return { label, edits: steps.map((s, i) => cutoffEdit(goalId, s.start, s.great, s.good, seq + i)) };
+  return { label, edits: steps.map((s, i) => cutoffEdit(goalId, s, seq + i)) };
 }
 
 /** Moves every step that has not started yet. */

@@ -51,31 +51,33 @@ export function setSleep(entries, day, times, shownOn = day) {
   return { label: `${what} ${times.wake || times.bed ? 'saved' : 'cleared'}`, day: shownOn, edits: [edit(entries, id, after)] };
 }
 
+const NOUNS = { zyn: 'Zyn', alcohol: 'Drink' };
+
 function addTap(entries, tap) {
   const edits = [edit(entries, tap.id, tap)];
   const none = noneId(tap.type, tap.day);
   if (entries.has(none)) edits.push(edit(entries, none, null)); // a tap replaces "None today"
-  return { label: `Zyn added, ${tap.mg} mg at ${formatClock(tap.clock)}`, day: tap.day, edits };
+  return { label: `${NOUNS[tap.type]} added${tap.mg ? `, ${tap.mg} mg` : ''} at ${formatClock(tap.clock)}`, day: tap.day, edits };
 }
 
-export function addZynNow(entries, now, mg) {
-  return addTap(entries, { id: newId(), type: 'zyn', day: trackerDay(now), at: now.getTime(), clock: clockOf(now), mg });
+export function tapNow(entries, type, now, mg) {
+  return addTap(entries, { id: newId(), type, day: trackerDay(now), at: now.getTime(), clock: clockOf(now), ...(mg && { mg }) });
 }
 
-export function addZynAt(entries, day, clock, mg) {
-  return addTap(entries, { id: newId(), type: 'zyn', day, at: trackerMoment(day, clock).getTime(), clock, mg });
+export function tapAt(entries, type, day, clock, mg) {
+  return addTap(entries, { id: newId(), type, day, at: trackerMoment(day, clock).getTime(), clock, ...(mg && { mg }) });
 }
 
-export function editZyn(entries, id, clock, mg) {
+export function editTap(entries, id, clock, mg) {
   const old = entries.get(id);
   if (!old || (old.clock === clock && old.mg === mg)) return null;
   const at = old.clock === clock ? old.at : trackerMoment(old.day, clock).getTime();
-  return { label: 'Zyn changed', day: old.day, edits: [edit(entries, id, { ...old, at, clock, mg })] };
+  return { label: `${NOUNS[old.type]} changed`, day: old.day, edits: [edit(entries, id, { ...old, at, clock, ...(mg && { mg }) })] };
 }
 
-export function removeZyn(entries, id) {
+export function removeTap(entries, id) {
   const old = entries.get(id);
-  return old ? { label: 'Zyn removed', day: old.day, edits: [edit(entries, id, null)] } : null;
+  return old ? { label: `${NOUNS[old.type]} removed`, day: old.day, edits: [edit(entries, id, null)] } : null;
 }
 
 export const PRAYERS = { morning: 'Morning prayer', evening: 'Evening prayer', examen: 'Examination of conscience' };
@@ -92,6 +94,16 @@ export function setPrayers(entries, day, answers, label) {
   }
   const answered = Object.keys(PRAYERS).some((key) => key in after);
   return { label, day, edits: [edit(entries, id, answered ? after : null)] };
+}
+
+export const weightId = (day) => `weight:${day}`;
+
+/** One weigh-in per day, on the calendar date. Null removes it. */
+export function setWeight(entries, day, pounds) {
+  const id = weightId(day);
+  if ((entries.get(id)?.pounds ?? null) === pounds) return null;
+  return { label: pounds === null ? 'Weigh-in removed' : `Weight saved, ${pounds} lb`, day,
+    edits: [edit(entries, id, pounds === null ? null : { id, type: 'weight', day, pounds })] };
 }
 
 export function setNone(entries, type, day, on) {

@@ -2,6 +2,7 @@ import * as D from './dates.js';
 import * as C from './changes.js';
 import { openStore } from './store.js';
 import { createGoalsView } from './goals-view.js';
+import { createWeightView } from './weight-view.js';
 
 const $ = (id) => document.getElementById(id);
 const UNDO_LIMIT = 50;
@@ -48,7 +49,7 @@ function undo() {
     await store.save(back.edits);
     C.applyTo(data, back);
     undoStack = undoStack.slice(0, -1);
-  }).catch(saveFailed).finally(() => { showSavedSleep(); render(); });
+  }).catch(saveFailed).finally(() => { showSavedSleep(); weightView.refill(); render(); });
 }
 
 function saveSetting(id, value) {
@@ -80,8 +81,11 @@ function render() {
   $('day-next').disabled = live;
   $('day-today').hidden = live;
   renderSleep(live);
-  renderZyn(live);
+  renderTaps('zyn', live);
+  renderStrengths();
+  renderTaps('alcohol', live);
   renderPrayer(live);
+  weightView.render();
   goalsView.render();
 
   const last = undoStack.at(-1);
@@ -123,25 +127,29 @@ function renderSleep(live) {
   $('sleep-switch').textContent = wokeEarly ? `Back to ${D.formatDay(today())}` : 'Already up for the day? Log it here';
 }
 
-function renderZyn(live) {
-  const s = C.daySummary(data.entries, 'zyn', day());
-  total($('zyn-total'), !s.logged ? null : s.count ? `${s.count} · ${round(s.mg)} mg` : '0');
+/** Zyn and alcohol work the same way, except that only Zyn has a strength. */
+function renderTaps(type, live) {
+  const s = C.daySummary(data.entries, type, day());
+  const some = type === 'zyn' ? `${s.count} · ${round(s.mg)} mg` : `${s.count} ${s.count === 1 ? 'drink' : 'drinks'}`;
+  total($(`${type}-total`), !s.logged ? null : s.count ? some : '0');
 
-  const last = live ? C.lastTap(data.entries, 'zyn', Date.now()) : null;
-  $('zyn-since').textContent = last ? `Last one: ${since(Date.now() - last.at)}` : '';
+  const last = live ? C.lastTap(data.entries, type, Date.now()) : null;
+  $(`${type}-since`).textContent = last ? `Last one: ${since(Date.now() - last.at)}` : '';
 
+  $(`${type}-none`).textContent = live ? 'None today' : 'None this day';
+  $(`${type}-none`).setAttribute('aria-pressed', String(s.none));
+  $(`${type}-none`).disabled = s.count > 0;
+
+  setHtml($(`${type}-list`), s.taps.map((t) => `<li><button data-id="${t.id}">
+    <span>${D.formatClock(t.clock)}${D.isAfterMidnight(t.clock) ? ' <small>after midnight</small>' : ''}</span>
+    <small>${t.mg ? `${t.mg} mg · ` : ''}Edit</small></button></li>`).join(''));
+}
+
+function renderStrengths() {
   const mg = zynMg();
   const strengths = [...new Set([...STRENGTHS, mg])].sort((a, b) => a - b);
   setHtml($('zyn-strengths'), strengths.map((v) => `<button data-mg="${v}" aria-pressed="${v === mg}">${v} mg</button>`).join('')
     + '<button data-mg="other">Other</button>');
-
-  $('zyn-none').textContent = live ? 'None today' : 'None this day';
-  $('zyn-none').setAttribute('aria-pressed', String(s.none));
-  $('zyn-none').disabled = s.count > 0;
-
-  setHtml($('zyn-list'), s.taps.map((t) => `<li><button data-id="${t.id}">
-    <span>${D.formatClock(t.clock)}${D.isAfterMidnight(t.clock) ? ' <small>after midnight</small>' : ''}</span>
-    <small>${t.mg} mg · Edit</small></button></li>`).join(''));
 }
 
 function renderPrayer(live) {
@@ -175,24 +183,26 @@ for (const id of ['sleep-bed', 'sleep-wake']) {
 $('sleep-last').addEventListener('click', () => openDialog({ kind: 'bed', day: $('sleep-bed').dataset.day }));
 $('sleep-switch').addEventListener('click', () => { wokeEarly = !wokeEarly; render(); });
 
-// ---------- Zyn ----------
+// ---------- Zyn and alcohol ----------
 
-$('zyn-add').addEventListener('click', () => {
-  if (viewed) openDialog({ kind: 'add', day: viewed });
-  else { const now = new Date(); change(() => C.addZynNow(data.entries, now, zynMg())); }
-});
-$('zyn-none').addEventListener('click', () => {
-  const d = day();
-  change(() => C.setNone(data.entries, 'zyn', d, !data.entries.has(C.noneId('zyn', d))));
-});
+for (const type of ['zyn', 'alcohol']) {
+  $(`${type}-add`).addEventListener('click', () => {
+    if (viewed) openDialog({ kind: 'add', type, day: viewed });
+    else { const now = new Date(); change(() => C.tapNow(data.entries, type, now, type === 'zyn' ? zynMg() : null)); }
+  });
+  $(`${type}-none`).addEventListener('click', () => {
+    const d = day();
+    change(() => C.setNone(data.entries, type, d, !data.entries.has(C.noneId(type, d))));
+  });
+  $(`${type}-list`).addEventListener('click', (e) => {
+    const id = e.target.closest('button')?.dataset.id;
+    if (id) openDialog({ kind: 'edit', id, type, day: data.entries.get(id).day });
+  });
+}
 $('zyn-strengths').addEventListener('click', (e) => {
   const mg = e.target.closest('button')?.dataset.mg;
   if (mg === 'other') openDialog({ kind: 'strength' });
   else if (mg) saveSetting('zynStrength', Number(mg));
-});
-$('zyn-list').addEventListener('click', (e) => {
-  const id = e.target.closest('button')?.dataset.id;
-  if (id) openDialog({ kind: 'edit', id, day: data.entries.get(id).day });
 });
 
 // ---------- prayer ----------
@@ -213,13 +223,16 @@ $('prayer-none').addEventListener('click', () => {
 
 // ---------- entry form ----------
 
+const usesMg = ({ kind, type }) => kind === 'strength' || type === 'zyn';
+
 function openDialog(target) {
   dialogTarget = target;
   const tap = target.kind === 'edit' ? data.entries.get(target.id)
     : target.kind === 'bed' ? { clock: night(target.day)?.bed } : null;
-  $('tap-title').textContent = { add: 'Add a Zyn', edit: 'Edit this Zyn', strength: 'Zyn strength', bed: 'Bedtime the night before' }[target.kind];
+  const noun = target.type === 'alcohol' ? 'drink' : 'Zyn';
+  $('tap-title').textContent = { add: `Add a ${noun}`, edit: `Edit this ${noun}`, strength: 'Zyn strength', bed: 'Bedtime the night before' }[target.kind];
   $('tap-time-row').hidden = target.kind === 'strength';
-  $('tap-mg-row').hidden = target.kind === 'bed';
+  $('tap-mg-row').hidden = !usesMg(target);
   $('tap-time').value = tap?.clock ?? '';
   $('tap-mg').value = tap?.mg ?? (target.kind === 'strength' ? '' : zynMg());
   $('tap-note').textContent = target.kind === 'strength' ? 'This becomes the strength for each +1.'
@@ -232,26 +245,26 @@ function openDialog(target) {
 
 $('tap-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  const { kind, id, day: d } = dialogTarget;
-  const mg = Number($('tap-mg').value.trim().replace(',', '.'));
+  const { kind, id, type, day: d } = dialogTarget;
+  const mg = usesMg(dialogTarget) ? Number($('tap-mg').value.trim().replace(',', '.')) : null;
   const clock = $('tap-time').value;
   const error =
     kind !== 'strength' && !clock ? 'Choose a time.'
     : kind !== 'strength' && (kind === 'bed' ? D.bedMoment(d, clock) : D.trackerMoment(d, clock)) > new Date() ? 'That time has not happened yet.'
-    : kind !== 'bed' && !(mg > 0 && mg <= 100) ? 'Enter a strength between 0 and 100 mg, such as 6.'
+    : mg !== null && !(mg > 0 && mg <= 100) ? 'Enter a strength between 0 and 100 mg, such as 6.'
     : '';
   $('tap-error').textContent = error;
   if (error) return;
   $('tap-dialog').close();
   if (kind === 'bed') change(() => C.setSleep(data.entries, d, { bed: clock }));
   else if (kind === 'strength') saveSetting('zynStrength', mg);
-  else change(() => (kind === 'add' ? C.addZynAt(data.entries, d, clock, mg) : C.editZyn(data.entries, id, clock, mg)));
+  else change(() => (kind === 'add' ? C.tapAt(data.entries, type, d, clock, mg) : C.editTap(data.entries, id, clock, mg)));
 });
 $('tap-cancel').addEventListener('click', () => $('tap-dialog').close());
 $('tap-remove').addEventListener('click', () => {
   const { kind, id, day: d } = dialogTarget;
   $('tap-dialog').close();
-  change(() => (kind === 'bed' ? C.setSleep(data.entries, d, { bed: '' }) : C.removeZyn(data.entries, id)));
+  change(() => (kind === 'bed' ? C.setSleep(data.entries, d, { bed: '' }) : C.removeTap(data.entries, id)));
 });
 
 // ---------- moving around ----------
@@ -270,6 +283,7 @@ document.querySelector('nav').addEventListener('click', (e) => {
   const tab = e.target.closest('button')?.dataset.tab;
   if (!tab) return;
   $('back-to-goals').hidden = true;
+  if (tab === 'weight') weightView.open(null);
   if (tab === 'today') goTo(today()); // the tab always means today, so nothing lands on an old day by mistake
   showTab(tab);
 });
@@ -287,12 +301,14 @@ function showTab(tab) {
 
 /** From the Goals tab: open one day's entries, with a way back. */
 function openDay(d, card) {
-  goTo(d);
   $('back-to-goals').hidden = false;
+  if (card === 'weight') { weightView.open(d); showTab('weight'); return; }
+  goTo(d);
   showTab('today');
   $(`card-${card}`).scrollIntoView({ block: 'center' });
 }
 
+const weightView = createWeightView({ getData: () => data, change });
 const goalsView = createGoalsView({ getData: () => data, today, change, openDay });
 
 document.addEventListener('visibilitychange', () => {

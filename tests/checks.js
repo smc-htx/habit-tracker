@@ -65,16 +65,16 @@ export function runChecks() {
     run(data, C.setNone(data.entries, 'zyn', '2026-12-30', true));
     let s = C.daySummary(data.entries, 'zyn', '2026-12-30');
     check('"None today" is a logged zero', [s.logged, s.count], [true, 0]);
-    run(data, C.addZynNow(data.entries, at('2026-12-31', '01:10'), 6));
+    run(data, C.tapNow(data.entries, 'zyn', at('2026-12-31', '01:10'), 6));
     s = C.daySummary(data.entries, 'zyn', '2026-12-30');
     check('+1 at 1:10 a.m. counts yesterday and replaces the zero', [s.count, s.mg, s.none], [1, 6, false]);
     check('"None today" is refused once something is logged', C.setNone(data.entries, 'zyn', '2026-12-30', true), null);
-    run(data, C.addZynAt(data.entries, '2026-12-30', '09:00', 3));
+    run(data, C.tapAt(data.entries, 'zyn', '2026-12-30', '09:00', 3));
     s = C.daySummary(data.entries, 'zyn', '2026-12-30');
     check('taps are in time order, with after midnight last', s.taps.map((t) => t.clock), ['09:00', '01:10']);
     check('total mg adds up', s.mg, 9);
     check('last tap is the latest one', C.lastTap(data.entries, 'zyn', +at('2026-12-31', '05:00')).clock, '01:10');
-    run(data, C.editZyn(data.entries, s.taps[0].id, '02:00', 6));
+    run(data, C.editTap(data.entries, s.taps[0].id, '02:00', 6));
     s = C.daySummary(data.entries, 'zyn', '2026-12-30');
     check('editing a time keeps it on the same day', s.taps.map((t) => [t.clock, t.mg]), [['01:10', 6], ['02:00', 6]]);
   });
@@ -99,10 +99,10 @@ export function runChecks() {
     go(C.setSleep(data.entries, '2026-12-30', { bed: '23:15', wake: '06:45' }));
     go(C.setSleep(data.entries, '2026-12-30', { bed: '00:45', wake: '07:00' }));
     go(C.setNone(data.entries, 'zyn', '2026-12-30', true));
-    go(C.addZynAt(data.entries, '2026-12-30', '10:00', 6));
+    go(C.tapAt(data.entries, 'zyn', '2026-12-30', '10:00', 6));
     const id = C.tapsFor(data.entries, 'zyn', '2026-12-30')[0].id;
-    go(C.editZyn(data.entries, id, '11:00', 3));
-    go(C.removeZyn(data.entries, id));
+    go(C.editTap(data.entries, id, '11:00', 3));
+    go(C.removeTap(data.entries, id));
     go(C.setSleep(data.entries, '2026-12-30', { bed: '', wake: '' }));
     let ok = true;
     while (steps.length) {

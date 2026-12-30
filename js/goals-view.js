@@ -17,7 +17,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
   let submit = null;     // what the open form does
 
   const day = () => shown ?? today();
-  const goalName = (goal) => `${metricOf(goal).name}${goal.period === 'weekly' ? ', weekly' : ''}`;
+  const goalName = (goal) => `${metricOf(goal).name}${goal.period === 'weekly' && !metricOf(goal).weeklyOnly ? ', weekly' : ''}`;
 
   // ---------- pieces ----------
 
@@ -27,7 +27,12 @@ export function createGoalsView({ getData, today, change, openDay }) {
   };
   function cutoffText(goal, c) {
     const m = { ...metricOf(goal), format: (v) => metricOf(goal).format(v).replaceAll(' ', '\u00a0') };
-    const tail = { earlier: 'or earlier', higher: 'or more', lower: 'or less' }[m.better];
+    const better = G.betterOf(m, c);
+    if (better === 'range') {
+      const span = ([low, high]) => `${m.format(low).replace(/\slb$/, '')} to ${m.format(high)}`.replaceAll(' ', '\u00a0');
+      return `Great ${span(c.great)} · Good ${span(c.good)}`;
+    }
+    const tail = { earlier: 'or earlier', higher: 'or more', lower: 'or less' }[better];
     return `Great ${m.format(c.great)} · Good ${m.format(c.good)} (${tail})`;
   }
   const result = (r, soFar, blank) => (r.rating ? badge(r.rating, soFar) : `<span class="blank">${blank}</span>`);
@@ -89,9 +94,10 @@ export function createGoalsView({ getData, today, change, openDay }) {
       rating = result(r, r.soFar, blankDay(r));
     } else {
       const w = G.weekResult(data, goal, D.weekStart(day()), today(), day());
+      const single = G.dayResult(data, goal, day(), today()).value;
       value = w.value === null ? '' : m.format(w.value);
       rating = result(w, w.soFar, w.soFar ? 'Not logged yet' : 'Not logged');
-      extra = `<small>${w.soFar ? `Week's ${m.week} through ${D.formatDay(day(), { weekday: 'long' })}` : `Week's ${m.week}`}, ${loggedText(w)}</small>`;
+      extra = `<small>${w.soFar ? `Week's ${m.week} through ${D.formatDay(day(), { weekday: 'long' })}` : `Week's ${m.week}`}, ${loggedText(w)}</small>${m.weeklyOnly ? `<small>This day: ${single === null ? 'not logged' : m.format(single)}</small>` : ''}`;
     }
     return `<button class="goal-row" data-do="open" data-goal="${goal.id}">
       <span class="goal-top"><strong>${goalName(goal)}</strong><b class="value">${value}</b></span>
@@ -184,12 +190,33 @@ export function createGoalsView({ getData, today, change, openDay }) {
 
   const field = (label, id, attrs) => `<label>${label} <input id="${id}" autocomplete="off" ${attrs}></label>`;
   function valueField(metric, label, id, value) {
-    const unit = { hours: ', in hours (7.5 is 7 h 30 min)', number: metric === G.METRICS.zynMg ? ', in mg' : metric === G.METRICS.prayer ? ', prayers done' : '', time: '' }[metric.input];
+    const unit = { hours: ', in hours (7.5 is 7 h 30 min)', number: { 'Zyn mg': ', in mg', Prayers: ', prayers done', Weight: ', in lb' }[metric.name] ?? '', time: '', plain: '' }[metric.input];
     const v = value === undefined ? '' : `value="${metric.toInput(value)}"`;
     return field(`${label}${unit}`, id, metric.input === 'time' ? `type="time" ${v}` : `type="text" inputmode="decimal" ${v}`);
   }
   const readValue = (metric, id) => { const t = $(id).value.trim().replace(',', '.'); return t ? metric.parse(t) : NaN; };
-  const direction = (metric) => ({ earlier: 'Earlier is better.', higher: 'Higher is better.', lower: 'Lower is better.' }[metric.better]);
+  const direction = (better) => ({ earlier: 'Earlier is better.', higher: 'Higher is better.', lower: 'Lower is better.', range: 'Staying within the range is better.' }[better]);
+
+  /** The Great and Good boxes. A range has a low and a high for each. `id` turns "great" into an element id. */
+  function cutoffFields(m, better, id, c = {}, compact = false) {
+    const plain = { ...m, input: m.input === 'time' ? 'time' : 'plain' };
+    if (better === 'range') {
+      return ['great', 'good'].map((key) => `<div class="pair">${['low', 'high'].map((end, i) =>
+        valueField(plain, `${key === 'great' ? 'Great' : 'Good'}, ${end}`, `${id(key)}-${end}`, c[key]?.[i])).join('')}</div>`).join('');
+    }
+    if (compact) {
+      const unit = m.input === 'hours' ? ', hours' : '';
+      return `<div class="pair">${valueField(plain, `Great${unit}`, id('great'), c.great)}${valueField(plain, `Good${unit}`, id('good'), c.good)}</div>`;
+    }
+    return valueField(m, 'Great', id('great'), c.great) + valueField(m, 'Good', id('good'), c.good);
+  }
+  function readCutoffs(m, better, id) {
+    const one = (key) => (better === 'range' ? ['low', 'high'].map((end) => readValue(m, `${id(key)}-${end}`)) : readValue(m, id(key)));
+    return { great: one('great'), good: one('good'), ...(m.better === null && { better }) };
+  }
+  const goalId = (key) => `goal-${key}`;
+  const betterField = (value) => `<label>What is better <select id="goal-better">${[['lower', 'Lower'], ['higher', 'Higher'], ['range', 'Staying within a range']]
+    .map(([v, name]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`;
 
   /** `onSave` returns a message to show, or '' once it has saved. */
   function openForm(title, body, save, onSave, after) {
@@ -204,34 +231,45 @@ export function createGoalsView({ getData, today, change, openDay }) {
   function addForm() {
     const data = getData();
     const taken = new Set([...data.goals.values()].filter((g) => !g.end || g.end >= today()).map((g) => `${g.metric}:${g.period}`));
-    const free = G.METRIC_ORDER.filter((k) => !taken.has(`${k}:daily`) || !taken.has(`${k}:weekly`));
-    if (!free.length) return openForm('Add a goal', '<p>You already have a daily and a weekly goal for everything here. Open one to change it.</p>', 'OK', () => '');
+    const periods = (k) => (G.METRICS[k].weeklyOnly ? ['weekly'] : ['daily', 'weekly']);
+    const free = G.METRIC_ORDER.filter((k) => periods(k).some((p) => !taken.has(`${k}:${p}`)));
+    if (!free.length) return openForm('Add a goal', '<p>You already have every goal there is here. Open one to change it.</p>', 'OK', () => '');
+    const chosen = () => {
+      const metric = $('goal-metric').value, m = G.METRICS[metric];
+      return { metric, m, period: m.weeklyOnly ? 'weekly' : $('goal-period').value, better: m.better ?? $('goal-better').value };
+    };
     const fill = () => {
-      const m = G.METRICS[$('goal-metric').value];
-      const weekly = $('goal-period').value === 'weekly';
-      $('goal-values').innerHTML = `<p class="note">${direction(m)}${weekly ? ` Rated on the week's ${m.week}.` : ''} Anything past Good is Bad.</p>
-        ${valueField(m, 'Great', 'goal-great')}${valueField(m, 'Good', 'goal-good')}`;
+      const { m, period, better } = chosen();
+      const weekly = period === 'weekly';
+      $('goal-period-row').hidden = Boolean(m.weeklyOnly);
+      $('goal-better-row').hidden = m.better !== null;
+      $('goal-values').innerHTML = `<p class="note">${direction(better)}${weekly ? ` Rated on the week's ${m.week}.` : ''} Anything ${better === 'range' ? 'outside' : 'past'} Good is Bad.</p>
+        ${cutoffFields(m, better, goalId)}`;
       $('goal-start-note').textContent = weekly ? 'Weekly goals begin on a Monday. Any other date waits for the next one.' : 'Pick an earlier date to rate days you already logged.';
     };
+    const defaultStart = () => { $('goal-start').value = chosen().period === 'weekly' ? D.weekStart(today()) : today(); };
     openForm('Add a goal', `
       <label>What to measure <select id="goal-metric">${free.map((k) => `<option value="${k}">${G.METRICS[k].name}</option>`).join('')}</select></label>
-      <label>How often <select id="goal-period"><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+      <div id="goal-period-row"><label>How often <select id="goal-period"><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label></div>
+      <div id="goal-better-row">${betterField('lower')}</div>
       <div id="goal-values" class="stack"></div>
-      ${field('Starts', 'goal-start', `type="date" value="${today()}"`)}<p id="goal-start-note" class="note"></p>`, 'Add goal', () => {
-      const metric = $('goal-metric').value, period = $('goal-period').value, start = $('goal-start').value;
+      ${field('Starts', 'goal-start', 'type="date"')}<p id="goal-start-note" class="note"></p>`, 'Add goal', () => {
+      const { metric, m, period, better } = chosen(), start = $('goal-start').value;
       if (taken.has(`${metric}:${period}`)) return `You already have a ${period} goal for this. Open it to change it.`;
-      const great = readValue(G.METRICS[metric], 'goal-great'), good = readValue(G.METRICS[metric], 'goal-good');
-      const wrong = G.cutoffProblem(metric, great, good, period) || (start ? '' : 'Choose a start date.');
-      if (!wrong) change(() => G.addGoal(getData(), { metric, period, start, great, good }));
+      const c = readCutoffs(m, better, goalId);
+      const wrong = G.cutoffProblem(metric, c.great, c.good, period, better) || (start ? '' : 'Choose a start date.');
+      if (!wrong) change(() => G.addGoal(getData(), { metric, period, start, ...c }));
       return wrong;
     }, () => {
       fill();
-      $('goal-metric').addEventListener('change', fill);
+      defaultStart();
+      $('goal-metric').addEventListener('change', () => { fill(); defaultStart(); });
+      $('goal-better').addEventListener('change', fill);
       $('goal-period').addEventListener('change', () => {
-        $('goal-start').value = $('goal-period').value === 'weekly' ? D.weekStart(today()) : today();
-        const kept = [$('goal-great').value, $('goal-good').value];
+        const kept = [...$('goal-values').querySelectorAll('input')].map((i) => [i.id, i.value]);
         fill();
-        [$('goal-great').value, $('goal-good').value] = kept;
+        defaultStart();
+        for (const [id, value] of kept) $(id).value = value;
       });
     });
   }
@@ -240,48 +278,57 @@ export function createGoalsView({ getData, today, change, openDay }) {
     const data = getData(), m = metricOf(goal);
     const from = G.cutoffOn(data, goal, today()) ?? G.versions(data.cutoffs, goal.id)[0];
     const steps = G.upcoming(data, goal, today()).length;
+    const start = G.betterOf(m, from);
+    const better = () => (m.better === null ? $('goal-better').value : start);
     openForm('Change cutoffs', `
-      <p class="note">${direction(m)} Days before the start date keep their old ratings.</p>
-      ${valueField(m, 'Great', 'goal-great', from.great)}${valueField(m, 'Good', 'goal-good', from.good)}
+      ${m.better === null ? betterField(start) : ''}
+      <p class="note">${m.better === null ? '' : `${direction(start)} `}${goal.period === 'weekly' ? 'Weeks' : 'Days'} before the change keep their old ratings.</p>
+      <div id="goal-values" class="stack">${cutoffFields(m, start, goalId, from)}</div>
       ${field('Starts', 'goal-start', `type="date" min="${today()}" value="${today()}"`)}
       ${goal.period === 'weekly' ? '<p class="note">Weekly goals change on a Monday. Any other date waits for the next one.</p>' : ''}
       ${steps ? `<p class="note">Your ${steps === 1 ? 'scheduled step stays' : `${steps} scheduled steps stay`} as planned.</p>` : ''}`, 'Save', () => {
-      const great = readValue(m, 'goal-great'), good = readValue(m, 'goal-good'), start = $('goal-start').value;
-      const wrong = G.cutoffProblem(goal.metric, great, good, goal.period) || (!start ? 'Choose a start date.' : start < today() ? 'Changes start today or later, so past ratings stay as they were.' : '');
-      if (!wrong) change(() => G.addVersions(getData(), goal.id, [{ start, great, good }], 'Cutoffs changed'));
+      const c = readCutoffs(m, better(), goalId), from = $('goal-start').value;
+      const wrong = G.cutoffProblem(goal.metric, c.great, c.good, goal.period, better()) || (!from ? 'Choose a start date.' : from < today() ? 'Changes start today or later, so past ratings stay as they were.' : '');
+      if (!wrong) change(() => G.addVersions(getData(), goal.id, [{ start: from, ...c }], 'Cutoffs changed'));
       return wrong;
+    }, () => {
+      $('goal-better')?.addEventListener('change', () => {
+        $('goal-values').innerHTML = cutoffFields(m, better(), goalId, better() === start ? from : {});
+      });
     });
   }
 
   function stepsForm(goal) {
     const data = getData(), m = metricOf(goal);
     const existing = G.versions(data.cutoffs, goal.id);
+    const better = G.betterOf(m, existing.at(-1));
     let rows = 0;
-    const read = (i) => ({ start: $(`step-date-${i}`).value, great: readValue(m, `step-great-${i}`), good: readValue(m, `step-good-${i}`) });
+    const read = (i) => ({ start: $(`step-date-${i}`).value, ...readCutoffs(m, better, (key) => `step-${key}-${i}`) });
     /** Continue the pattern: same gap in days, same change in cutoffs. */
     const next = () => {
       const before = rows > 1 ? read(rows - 2) : existing.at(-1);
       const last = rows ? read(rows - 1) : existing.at(-1);
       const gap = rows > 1 && before.start && last.start ? Math.round((D.moment(last.start, '12:00') - D.moment(before.start, '12:00')) / 86400000) : 14;
       const start = D.addDays(rows && last.start ? last.start : last.start > today() ? last.start : today(), gap > 0 ? gap : 14);
-      const go = (key) => (Number.isFinite(last[key]) ? Math.max(0, last[key] + (rows && Number.isFinite(before[key]) ? last[key] - before[key] : 0)) : undefined);
+      const on = (a, b) => (Number.isFinite(a) ? Math.max(0, Math.round((a + (rows && Number.isFinite(b) ? a - b : 0)) * 100) / 100) : undefined);
+      const go = (key) => (better === 'range' ? [0, 1].map((i) => on(last[key][i], before[key][i])) : on(last[key], before[key]));
       return { start, great: go('great'), good: go('good') };
     };
     const addRow = () => {
       const s = next(), i = rows;
       const box = document.createElement('fieldset');
       box.innerHTML = `<legend>Step ${i + 1}</legend>${field('Starts', `step-date-${i}`, `type="date" min="${D.addDays(today(), 1)}" value="${s.start}"`)}
-        <div class="pair">${valueField({ ...m, input: m.input === 'hours' ? 'plain' : m.input }, m.input === 'hours' ? 'Great, hours' : 'Great', `step-great-${i}`, s.great)}${valueField({ ...m, input: m.input === 'hours' ? 'plain' : m.input }, m.input === 'hours' ? 'Good, hours' : 'Good', `step-good-${i}`, s.good)}</div>`;
+        ${cutoffFields(m, better, (key) => `step-${key}-${i}`, s, true)}`;
       $('step-rows').append(box);
       rows += 1;
     };
-    openForm('Add steps', `<p class="note">${direction(m)} Each step replaces the cutoffs from its date on.${goal.period === 'weekly' ? ' Weekly goals change on a Monday.' : ''}</p>
+    openForm('Add steps', `<p class="note">${direction(better)} Each step replaces the cutoffs from its date on.${goal.period === 'weekly' ? ' Weekly goals change on a Monday.' : ''}</p>
       <div id="step-rows" class="stack"></div><button type="button" class="link" data-do="step-row">Add another step</button>`, 'Save steps', () => {
       const steps = Array.from({ length: rows }, (_, i) => read(i));
       const seen = new Set(existing.filter((c) => c.start > today()).map((c) => c.start));
       for (const [i, s] of steps.entries()) {
         const wrong = !s.start ? 'Choose a date.' : s.start <= today() ? 'Choose a date after today.'
-          : seen.has(s.start) ? 'There is already a step on that date.' : G.cutoffProblem(goal.metric, s.great, s.good, goal.period);
+          : seen.has(s.start) ? 'There is already a step on that date.' : G.cutoffProblem(goal.metric, s.great, s.good, goal.period, better);
         if (wrong) return `Step ${i + 1}: ${wrong}`;
         seen.add(s.start);
       }
@@ -324,7 +371,8 @@ export function createGoalsView({ getData, today, change, openDay }) {
     e.preventDefault();
     const message = submit();
     $('goal-error').textContent = message;
-    if (!message) $('goal-dialog').close();
+    if (message) $('goal-error').scrollIntoView({ block: 'nearest' });
+    else $('goal-dialog').close();
   });
   $('goal-form').addEventListener('click', (e) => {
     const act = e.target.closest('[data-do]')?.dataset.do;

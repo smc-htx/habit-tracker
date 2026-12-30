@@ -1,6 +1,7 @@
 import * as D from '../js/dates.js';
 import * as C from '../js/changes.js';
 import * as G from '../js/goals.js';
+import { weekAverage } from '../js/weight-view.js';
 
 export function goalChecks(group) {
   const TODAY = '2026-12-30'; // a Wednesday; its week runs December 28 to January 3
@@ -8,7 +9,7 @@ export function goalChecks(group) {
   const run = (data, change) => { C.applyTo(data, change); return change; };
   const zyn = (data, day, count) => {
     if (!count) run(data, C.setNone(data.entries, 'zyn', day, true));
-    for (let i = 0; i < count; i++) run(data, C.addZynAt(data.entries, day, `${10 + i}:00`, 1));
+    for (let i = 0; i < count; i++) run(data, C.tapAt(data.entries, 'zyn', day, `${10 + i}:00`, 1));
   };
   const goal = (data, options) => { const c = run(data, G.addGoal(data, options)); return data.goals.get(c.edits[0].id); };
   const count = (data, more = {}) => goal(data, { metric: 'zynMg', period: 'daily', start: '2026-12-21', great: 6, good: 8, ...more });
@@ -111,6 +112,42 @@ export function goalChecks(group) {
     answer('2026-12-29', { morning: null }); answer('2026-12-29', { examen: null });
     check('clearing every answer makes the day not logged again', at('2026-12-29'), [null, null]);
     check('a goal above 3 a day is refused, but not above 3 a week', [G.cutoffProblem('prayer', 4, 3) !== '', G.cutoffProblem('prayer', 18, 14, 'weekly')], [true, '']);
+  });
+
+  group('Alcohol', (check) => {
+    const data = fresh();
+    const g = goal(data, { metric: 'drinks', period: 'daily', start: '2026-12-21', great: 0, good: 2 });
+    const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };
+    check('a blank day is not logged', at('2026-12-28'), [null, null]);
+    run(data, C.setNone(data.entries, 'alcohol', '2026-12-28', true));
+    check('"None today" is a real zero', at('2026-12-28'), [0, 'great']);
+    run(data, C.tapNow(data.entries, 'alcohol', D.moment('2026-12-29', '01:30')));
+    check('a drink at 1:30 a.m. counts the day before and replaces the zero', at('2026-12-28'), [1, 'good']);
+    run(data, C.tapNow(data.entries, 'zyn', D.moment('2026-12-28', '20:00'), 3));
+    check('Zyn and drinks are counted apart', at('2026-12-28'), [1, 'good']);
+  });
+
+  group('Weight', (check) => {
+    const data = fresh();
+    const weigh = (day, pounds) => run(data, C.setWeight(data.entries, day, pounds));
+    weigh('2026-12-22', 183); weigh('2026-12-24', 184); weigh('2026-12-28', 181);
+    check("last week's average", weekAverage(data.entries, '2026-12-21'), { count: 2, value: 183.5 });
+    check('a second weigh-in on one day replaces the first', [weigh('2026-12-28', 180.6) && weekAverage(data.entries, '2026-12-28')], [{ count: 1, value: 180.6 }]);
+    const g = goal(data, { metric: 'weight', period: 'weekly', start: '2026-12-21', better: 'range', great: [178, 182], good: [176, 184] });
+    const week = (monday) => { const w = G.weekResult(data, g, monday, TODAY); return [w.value, w.rating]; };
+    check('the week is rated on its average, even with one weigh-in', [week('2026-12-21'), week('2026-12-28')], [[183.5, 'good'], [180.6, 'great']]);
+    check('a single weigh-in is never rated', G.weekResult(data, g, '2026-12-21', TODAY).days.every((d) => d.rating === null), true);
+    check('a week with no weigh-ins is not rated', week('2026-12-14'), [null, null]);
+    const range = { great: [178, 182], good: [176, 184] };
+    check('range edges', [175.9, 176, 177.9, 178, 182, 182.1, 184, 184.1].map((v) => G.rate('range', v, range)), ['bad', 'good', 'good', 'great', 'great', 'good', 'good', 'bad']);
+    run(data, G.addVersions(data, g.id, [{ start: '2026-12-28', better: 'lower', great: 175, good: 180 }], ''));
+    check('changing direction leaves earlier weeks alone', [week('2026-12-21')[1], week('2026-12-28')[1]], ['good', 'bad']);
+    check('Good must contain Great', [G.cutoffProblem('weight', [178, 182], [179, 184], 'weekly', 'range') !== '', G.cutoffProblem('weight', [178, 182], [176, 184], 'weekly', 'range')], [true, '']);
+    check('averages are rated as shown: 182.04 shows as 182.0', (() => {
+      const d = fresh(), h = goal(d, { metric: 'weight', period: 'weekly', start: '2026-12-21', better: 'range', great: [178, 182], good: [176, 184] });
+      ['21', '22', '23', '24'].forEach((n, i) => run(d, C.setWeight(d.entries, `2026-12-${n}`, i ? 182 : 182.1)));
+      return G.weekResult(d, h, '2026-12-21', TODAY).rating;
+    })(), 'great');
   });
 
   group('No longer offered', (check) => {

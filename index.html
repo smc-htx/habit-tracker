@@ -16,8 +16,8 @@
 <p id="problem" class="problem" role="alert" hidden></p>
 
 <main>
+  <button id="back-to-goals" class="link" hidden>‹ Back to goals</button>
   <section id="tab-today" aria-labelledby="day-title">
-    <button id="back-to-goals" class="link" hidden>‹ Back to goals</button>
     <header class="day">
       <button id="day-back" class="arrow" aria-label="Previous day">‹</button>
       <div class="day-name">
@@ -57,6 +57,19 @@
       <ul id="zyn-list" class="taps"></ul>
     </article>
 
+    <article id="card-alcohol" class="card" aria-labelledby="alcohol-title">
+      <div class="card-head">
+        <h2 id="alcohol-title">Alcohol</h2>
+        <p id="alcohol-total" class="total"></p>
+      </div>
+      <p id="alcohol-since" class="note"></p>
+      <div class="actions alone">
+        <button id="alcohol-add" class="primary">+1</button>
+        <button id="alcohol-none" class="secondary" aria-pressed="false">None today</button>
+      </div>
+      <ul id="alcohol-list" class="taps"></ul>
+    </article>
+
     <article id="card-prayer" class="card" aria-labelledby="prayer-title">
       <div class="card-head">
         <h2 id="prayer-title">Prayer</h2>
@@ -69,7 +82,26 @@
 
   <section id="tab-weight" hidden>
     <h1>Weight</h1>
-    <p class="note">This tab arrives in step 3.</p>
+    <form id="weight-form" class="card" novalidate>
+      <h2 id="weight-form-title"></h2>
+      <div class="pair">
+        <label>Date <input type="date" id="weight-day"></label>
+        <label>Pounds <input type="text" id="weight-pounds" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <p id="weight-note" class="note"></p>
+      <p id="weight-error" class="error" role="alert"></p>
+      <button type="submit" class="primary full">Save</button>
+      <div class="between">
+        <button type="button" id="weight-remove" class="link">Remove this weigh-in</button>
+        <button type="button" id="weight-today" class="link">Back to today</button>
+      </div>
+    </form>
+    <div id="weight-weeks" class="card weeks"></div>
+    <div class="card">
+      <h2>Past weigh-ins</h2>
+      <ul id="weight-list" class="lines"></ul>
+      <button id="weight-more" class="link">Show more</button>
+    </div>
   </section>
 
   <section id="tab-goals" aria-label="Goals" hidden></section>
