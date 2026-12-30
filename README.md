@@ -1,0 +1,10 @@
+# Habit tracker
+
+A small daily tracker that runs entirely in the phone's browser. There is no account and no server: everything you log stays on your device.
+
+- `index.html`, `styles.css`: the page
+- `js/dates.js`: day, week and sleep calculations
+- `js/changes.js`: what each tap changes, and how undo reverses it
+- `js/store.js`: saving on the device (IndexedDB)
+- `js/app.js`: the screen
+- `tests/`: automatic checks. Open `tests.html` in a browser, or run `npm test`.

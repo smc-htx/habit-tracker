@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#edf1f0" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101a1c" media="(prefers-color-scheme: dark)">
+<title>Tracker</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<p id="problem" class="problem" role="alert" hidden></p>
+
+<main>
+  <section id="tab-today" aria-labelledby="day-title">
+    <header class="day">
+      <button id="day-back" class="arrow" aria-label="Previous day">‹</button>
+      <div class="day-name">
+        <h1 id="day-title">Today</h1>
+        <p id="day-date"></p>
+      </div>
+      <button id="day-next" class="arrow" aria-label="Next day">›</button>
+    </header>
+    <button id="day-today" class="link center" hidden>Back to today</button>
+
+    <article class="card" aria-labelledby="sleep-title">
+      <div class="card-head">
+        <h2 id="sleep-title">Sleep</h2>
+        <p id="sleep-total" class="total"></p>
+      </div>
+      <p id="sleep-date" class="note" hidden></p>
+      <div class="pair">
+        <label>Bedtime <input type="time" id="sleep-bed"></label>
+        <label>Woke up <input type="time" id="sleep-wake"></label>
+      </div>
+      <p id="sleep-note" class="note" aria-live="polite"></p>
+      <button id="sleep-switch" class="link" hidden></button>
+    </article>
+
+    <article class="card" aria-labelledby="zyn-title">
+      <div class="card-head">
+        <h2 id="zyn-title">Zyn</h2>
+        <p id="zyn-total" class="total"></p>
+      </div>
+      <p id="zyn-since" class="note"></p>
+      <div class="chips" id="zyn-strengths" role="group" aria-label="Strength"></div>
+      <div class="actions">
+        <button id="zyn-add" class="primary">+1</button>
+        <button id="zyn-none" class="secondary" aria-pressed="false">None today</button>
+      </div>
+      <ul id="zyn-list" class="taps"></ul>
+    </article>
+  </section>
+
+  <section id="tab-weight" hidden>
+    <h1>Weight</h1>
+    <p class="note">This tab arrives in step 3.</p>
+  </section>
+
+  <section id="tab-goals" hidden>
+    <h1>Goals</h1>
+    <p class="note">This tab arrives in step 2.</p>
+  </section>
+</main>
+
+<div class="dock">
+  <div id="undo-bar" class="undo" hidden>
+    <span id="undo-label" aria-live="polite"></span>
+    <button id="undo">Undo</button>
+  </div>
+  <nav aria-label="Tabs">
+    <button data-tab="today" aria-current="page">Today</button>
+    <button data-tab="weight">Weight</button>
+    <button data-tab="goals">Goals</button>
+  </nav>
+</div>
+
+<dialog id="tap-dialog" aria-labelledby="tap-title">
+  <form id="tap-form" novalidate>
+    <h2 id="tap-title"></h2>
+    <label id="tap-time-row">Time <input type="time" id="tap-time"></label>
+    <label>Strength in mg <input type="text" id="tap-mg" inputmode="decimal" autocomplete="off"></label>
+    <p id="tap-note" class="note"></p>
+    <p id="tap-error" class="error" role="alert"></p>
+    <div class="actions">
+      <button type="submit" class="primary">Save</button>
+      <button type="button" id="tap-cancel" class="secondary">Cancel</button>
+    </div>
+    <button type="button" id="tap-remove" class="link">Remove this entry</button>
+  </form>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,92 @@
+// What each action changes. Every function returns a change:
+//   { label, day, edits: [{ store, id, before, after }] }
+// "before" and "after" are whole records, or null when there is none.
+// Undo is the same change with before and after swapped, so every action can be undone.
+
+import { trackerDay, trackerMoment, clockOf, formatClock } from './dates.js';
+
+const newId = () =>
+  globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+export const sleepId = (day) => `sleep:${day}`;
+export const noneId = (type, day) => `none:${type}:${day}`;
+
+const edit = (entries, id, after) => ({ store: 'entries', id, before: entries.get(id) ?? null, after });
+
+export function tapsFor(entries, type, day) {
+  return [...entries.values()].filter((e) => e.type === type && e.day === day).sort((a, b) => a.at - b.at);
+}
+
+export function lastTap(entries, type, now) {
+  let last = null;
+  for (const e of entries.values()) {
+    if (e.type === type && e.at <= now && (!last || e.at > last.at)) last = e;
+  }
+  return last;
+}
+
+/** One day's taps: a count, a real zero, or not logged. */
+export function daySummary(entries, type, day) {
+  const taps = tapsFor(entries, type, day);
+  return {
+    taps,
+    count: taps.length,
+    mg: taps.reduce((sum, t) => sum + (t.mg ?? 0), 0),
+    none: entries.has(noneId(type, day)),
+    logged: taps.length > 0 || entries.has(noneId(type, day)),
+  };
+}
+
+export function setSleep(entries, day, bed, wake) {
+  const id = sleepId(day);
+  const after = bed || wake ? { id, type: 'sleep', day, bed: bed || null, wake: wake || null } : null;
+  const before = entries.get(id) ?? null;
+  if ((before?.bed ?? null) === (after?.bed ?? null) && (before?.wake ?? null) === (after?.wake ?? null)) return null;
+  return { label: after ? 'Sleep saved' : 'Sleep cleared', day, edits: [edit(entries, id, after)] };
+}
+
+function addTap(entries, tap) {
+  const edits = [edit(entries, tap.id, tap)];
+  const none = noneId(tap.type, tap.day);
+  if (entries.has(none)) edits.push(edit(entries, none, null)); // a tap replaces "None today"
+  return { label: `Zyn added, ${tap.mg} mg at ${formatClock(tap.clock)}`, day: tap.day, edits };
+}
+
+export function addZynNow(entries, now, mg) {
+  return addTap(entries, { id: newId(), type: 'zyn', day: trackerDay(now), at: now.getTime(), clock: clockOf(now), mg });
+}
+
+export function addZynAt(entries, day, clock, mg) {
+  return addTap(entries, { id: newId(), type: 'zyn', day, at: trackerMoment(day, clock).getTime(), clock, mg });
+}
+
+export function editZyn(entries, id, clock, mg) {
+  const old = entries.get(id);
+  if (!old || (old.clock === clock && old.mg === mg)) return null;
+  const at = old.clock === clock ? old.at : trackerMoment(old.day, clock).getTime();
+  return { label: 'Zyn changed', day: old.day, edits: [edit(entries, id, { ...old, at, clock, mg })] };
+}
+
+export function removeZyn(entries, id) {
+  const old = entries.get(id);
+  return old ? { label: 'Zyn removed', day: old.day, edits: [edit(entries, id, null)] } : null;
+}
+
+export function setNone(entries, type, day, on) {
+  const id = noneId(type, day);
+  if (on === entries.has(id) || (on && tapsFor(entries, type, day).length)) return null;
+  const after = on ? { id, type: 'none', of: type, day } : null;
+  return { label: on ? 'None logged' : 'None cleared', day, edits: [edit(entries, id, after)] };
+}
+
+export function reverse(change) {
+  return { ...change, edits: change.edits.map((e) => ({ ...e, before: e.after, after: e.before })) };
+}
+
+/** Apply a change to the in-memory copy. */
+export function applyTo(data, change) {
+  for (const { store, id, after } of change.edits) {
+    if (after) data[store].set(id, after);
+    else data[store].delete(id);
+  }
+}
