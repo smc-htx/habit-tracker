@@ -10,5 +10,9 @@ A small daily tracker that runs entirely in the phone's browser. There is no acc
 - `js/weight-view.js`: the Weight tab
 - `js/goals-view.js`: the Goals tab
 - `js/store.js`: saving on the device (IndexedDB)
+- `js/backup.js`, `js/backup-view.js`: export and import
+- `sw.js`, `js/updates.js`, `manifest.webmanifest`: offline use, updates and the home screen icon
 - `js/app.js`: the screen
 - `tests/`: automatic checks. Open `tests.html` in a browser, or run `npm test`.
+
+Run `npm run release` before uploading a change. It gives `sw.js` a new version, which is how phones know to update.

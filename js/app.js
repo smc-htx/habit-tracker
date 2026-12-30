@@ -4,6 +4,8 @@ import { openStore } from './store.js';
 import { createGoalsView } from './goals-view.js';
 import { createWeightView } from './weight-view.js';
 import { createLogView } from './log-view.js';
+import { createBackupView } from './backup-view.js';
+import { startUpdates } from './updates.js';
 
 const $ = (id) => document.getElementById(id);
 const UNDO_LIMIT = 50;
@@ -53,9 +55,10 @@ function undo() {
   }).catch(saveFailed).finally(() => { showSavedSleep(); weightView.refill(); render(); });
 }
 
-function saveSetting(id, value) {
+function saveSetting(id, value) { // returns once saved
   const edits = [{ store: 'meta', id, after: { id, value } }];
   queue = queue.then(async () => { await store.save(edits); C.applyTo(data, { edits }); }).catch(saveFailed).finally(render);
+  return queue;
 }
 
 function saveFailed(error) {
@@ -314,6 +317,21 @@ const logView = createLogView({ getData: () => data, day, today, change, total, 
 const weightView = createWeightView({ getData: () => data, change });
 const goalsView = createGoalsView({ getData: () => data, today, change, openDay });
 
+/** Saves anything still being typed, and waits for every save to finish. */
+function settle() {
+  commitSleep();
+  logView.commit();
+  return queue;
+}
+async function replace(build) {
+  await change(build);
+  goTo(today());
+  showSavedSleep();
+  weightView.refill();
+  render();
+}
+createBackupView({ getData: () => data, settle, saveSetting, replace });
+
 document.addEventListener('visibilitychange', () => {
   if (!data) return;
   if (document.hidden) { commitSleep(); logView.commit(); }
@@ -322,6 +340,8 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => { if (data && !document.hidden) render(); }, 20000);
 
 // ---------- start ----------
+
+startUpdates({ settle });
 
 try {
   store = await openStore();

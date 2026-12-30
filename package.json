@@ -2,5 +2,5 @@
   "name": "habit-tracker",
   "private": true,
   "type": "module",
-  "scripts": { "test": "TZ=America/Chicago node tests/run.js" }
+  "scripts": { "release": "node tools/release.js", "test": "TZ=America/Chicago node tests/run.js" }
 }

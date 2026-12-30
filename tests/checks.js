@@ -2,6 +2,7 @@
 import * as D from '../js/dates.js';
 import * as C from '../js/changes.js';
 import { goalChecks } from './goal-checks.js';
+import { backupChecks } from './backup-checks.js';
 
 const checks = [];
 const group = (name, fn) => {
@@ -115,6 +116,7 @@ export function runChecks() {
   });
 
   goalChecks(group);
+  backupChecks(group);
 
   return [...checks];
 }
