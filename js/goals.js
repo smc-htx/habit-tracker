@@ -142,6 +142,21 @@ export function weekResult(data, goal, monday, today, through = D.addDays(monday
 /** Whether a goal belongs on a day's or week's summary. */
 export const activeOn = (data, goal, day) => cutoffOn(data, goal, day) !== null;
 
+// ---------- day by day ----------
+
+/**
+ * One point per day, oldest first, ending today. A daily goal's value is that day's.
+ * A weekly goal's value is its week's total or average up to that day, with the day's own amount in `raw` when averaging.
+ */
+export function trend(data, goal, count, today) {
+  return Array.from({ length: count }, (_, i) => {
+    const r = dayResult(data, goal, D.addDays(today, i + 1 - count), today);
+    if (goal.period === 'daily' || r.value === null) return { ...r, raw: null };
+    const w = weekResult(data, goal, D.weekStart(r.day), today, r.day);
+    return { ...r, value: w.value, rating: w.rating, raw: METRICS[goal.metric].week === 'average' ? r.value : null };
+  });
+}
+
 // ---------- dashboard ----------
 
 const emptyTally = () => ({ great: 0, good: 0, bad: 0, unrated: 0, blank: 0 });

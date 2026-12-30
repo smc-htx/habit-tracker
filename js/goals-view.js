@@ -1,6 +1,7 @@
 // The Goals tab: summary (Day and Week views), a page per goal, and the forms that change goals.
 import * as D from './dates.js';
 import * as G from './goals.js';
+import { trendChart, dayUnder } from './trend-view.js';
 
 const $ = (id) => document.getElementById(id);
 const RATINGS = { great: ['★', 'Great'], good: ['✓', 'Good'], bad: ['▽', 'Bad'] };
@@ -14,6 +15,9 @@ export function createGoalsView({ getData, today, change, openDay }) {
   let openGoal = null;   // a goal id while its page is open
   let list = 'days';     // on a goal page: 'days' | 'weeks'
   let reach = 14;        // how many days or weeks a goal page lists
+  let charted = null;    // the goal in the dashboard's chart; null uses the first one
+  let span = 28;         // how many days the chart covers
+  let picked = null;     // the chart's marked day; null uses the latest one logged
   let submit = null;     // what the open form does
 
   const day = () => shown ?? today();
@@ -60,6 +64,43 @@ export function createGoalsView({ getData, today, change, openDay }) {
   };
   const percent = (t) => { const { hit, of } = G.onTarget(t); return of ? `${Math.round((hit / of) * 100)}%` : null; };
 
+  // ---------- day-by-day chart ----------
+
+  const chartGoals = (data) => G.sortedGoals(data).filter((g) => G.activeOn(data, g, today()));
+  const chartGoal = (data) => data.goals.get(openGoal) ?? chartGoals(data).find((g) => g.id === charted) ?? chartGoals(data)[0];
+  function chartState(data) {
+    const goal = chartGoal(data), points = G.trend(data, goal, span, today());
+    const at = points.find((p) => p.day === picked) ?? points.findLast((p) => p.value !== null) ?? points.at(-1);
+    return { goal, points, at };
+  }
+
+  function chartCard(data) {
+    const { goal, points, at } = chartState(data);
+    const m = metricOf(goal), name = goalName(goal), weekly = goal.period === 'weekly';
+    const rated = points.filter((p) => p.rating), hit = rated.filter((p) => p.rating !== 'bad').length;
+    const picker = openGoal ? '' : `<label class="trend-goal">Goal<select id="trend-goal">${chartGoals(data).map((g) => `<option value="${g.id}" ${g === goal ? 'selected' : ''}>${goalName(g)}</option>`).join('')}</select></label>`;
+    const spans = `<div class="switch three" role="group" aria-label="Time covered">${[[14, '2 weeks'], [28, '4 weeks'], [84, '12 weeks']]
+      .map(([n, text]) => `<button data-do="span" data-span="${n}" aria-pressed="${span === n}">${text}</button>`).join('')}</div>`;
+    const head = `<div class="card"><h2>Day by day</h2>${picker}${spans}`;
+    if (!points.some((p) => p.value !== null)) return `${head}<p class="note">Nothing logged for ${name} in this time.</p></div>`;
+
+    const better = G.betterOf(m, points.findLast((p) => p.cutoff)?.cutoff);
+    const aim = { lower: 'Lower is better.', higher: 'Higher is better.', earlier: 'Lower on the chart is earlier, and earlier is better.', range: 'Inside the lines is better.' }[better] ?? '';
+    const kind = m.week === 'total' ? 'total' : 'average';
+    const what = weekly ? `Each point is the week's ${kind} up to that day${kind === 'average' ? '. Small dots are single days' : ''}.` : `${hit} of ${rated.length} rated days on target.`;
+    const amount = at.value === null ? '' : weekly ? `Week's ${kind} up to this day: ${m.format(at.value)}${at.raw === null ? '' : `. This day: ${m.format(at.raw)}`}` : m.format(at.value);
+    const i = points.indexOf(at);
+    const move = (by, text, sign) => `<button class="arrow" data-do="nudge" data-day="${points[i + by]?.day ?? ''}" aria-label="${text}" ${points[i + by] ? '' : 'disabled'}>${sign}</button>`;
+    return `${head}
+      ${trendChart(goal, points, at.day, `${name}, day by day for ${span / 7} weeks, with the Great and Good cutoffs. Use the arrows below to go through the days.`)}
+      <ul class="key trend-key"><li><i class="b-great"></i>Great</li><li><i class="b-good"></i>Good</li><li><i class="b-bad tri"></i>Bad</li></ul>
+      <div class="readout">${move(-1, 'Day before', '‹')}<div aria-live="polite"><b>${D.formatDay(at.day, withWeekday)}</b>
+        <p>${amount} ${at.rating ? badge(at.rating, at.soFar) : `<span class="blank">${at.value === null ? blankDay(at) : 'No rating'}</span>`}</p>
+        <small>${at.cutoff ? cutoffText(goal, at.cutoff) : 'No cutoffs in effect'}</small>
+        <button class="link" data-do="fix" data-day="${at.day}" data-goal="${goal.id}">Open this day</button></div>${move(1, 'Day after', '›')}</div>
+      <p class="note">${what} ${aim} Tap the chart to pick a day.</p></div>`;
+  }
+
   function dashboard() {
     const data = getData();
     const goals = G.sortedGoals(data).filter((g) => G.activeOn(data, g, today()));
@@ -86,6 +127,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
         <p class="note">${percent(now.daily) ?? 'Nothing'} on target so far. Last week: ${lastWeek ?? 'nothing logged'}.</p>
         <ul class="strip">${strip}</ul>` : ''}
         ${weekly.length ? `<p class="weekly"><b>Weekly goals:</b> ${weekly.join(' · ')}</p>` : ''}</div>
+      ${chartCard(data)}
       <table class="board"><thead><tr><th scope="col">Goal</th><th scope="col">Today</th><th scope="col">This week</th><th scope="col">Last week</th></tr></thead>
         <tbody>${goals.map((g) => boardRow(data, g, monday, before)).join('')}</tbody></table>
       <p class="note">Day counts show days on target out of days logged. Tap a goal to open it, or a day to see its details.</p>${add}`;
@@ -213,6 +255,8 @@ export function createGoalsView({ getData, today, change, openDay }) {
           : `<p class="note">${over ? 'This goal has ended.' : 'None in effect yet.'}</p>`}
         ${waiting.map((c) => `<p class="note">From ${D.formatDay(G.effectiveStart(goal, c.start), withWeekday)}: ${cutoffText(goal, c)}</p>`).join('')}
         ${over ? '' : '<button class="wide" data-do="change">Change cutoffs</button>'}</div>
+
+      ${chartCard(data)}
 
       ${over ? '' : `<div class="card"><h2>Scheduled steps</h2>
         ${steps.length ? `<ul class="lines">${steps.map((c) => `<li><span><b>${starts(c)}</b><small>${cutoffText(goal, c)}</small></span>
@@ -451,13 +495,16 @@ export function createGoalsView({ getData, today, change, openDay }) {
       shown = to >= today() ? null : to;
     },
     now: () => { shown = null; },
-    open: ({ goal }) => { openGoal = goal; list = 'days'; reach = 14; scrollTo(0, 0); },
-    close: () => { openGoal = null; scrollTo(0, 0); },
+    open: ({ goal }) => { openGoal = goal; picked = null; list = 'days'; reach = 14; scrollTo(0, 0); },
+    close: () => { openGoal = null; picked = null; scrollTo(0, 0); },
     list: ({ list: l }) => { list = l; reach = l === 'days' ? 14 : 8; },
     more: () => { reach += list === 'days' ? 14 : 8; },
     day: ({ day: d }) => { mode = 'day'; shown = d >= today() ? null : d; scrollTo(0, 0); },
     week: ({ day: d }) => { mode = 'week'; shown = d >= D.weekStart(today()) ? null : d; openGoal = null; scrollTo(0, 0); },
     fix: ({ day: d, goal }) => openDay(d, metricOf(getData().goals.get(goal)).card),
+    span: ({ span: n }) => { span = Number(n); picked = null; },
+    nudge: ({ day: d }) => { picked = d; },
+    pick: (_, e, svg) => { picked = dayUnder(svg, e.clientX, chartState(getData()).points); },
     add: () => addForm(),
     change: () => changeForm(getData().goals.get(openGoal)),
     'add-steps': () => stepsForm(getData().goals.get(openGoal)),
@@ -469,8 +516,15 @@ export function createGoalsView({ getData, today, change, openDay }) {
   $('tab-goals').addEventListener('click', (e) => {
     const button = e.target.closest('[data-do]');
     if (!button) return;
-    actions[button.dataset.do](button.dataset);
+    actions[button.dataset.do](button.dataset, e, button);
     render();
+  });
+  $('tab-goals').addEventListener('change', (e) => {
+    if (e.target.id !== 'trend-goal') return;
+    charted = e.target.value;
+    picked = null;
+    render();
+    $('trend-goal').focus();
   });
 
   function render() {

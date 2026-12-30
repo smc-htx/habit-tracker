@@ -218,6 +218,25 @@ export function goalChecks(group) {
     check('a week with nothing logged has no score', G.onTarget(G.weekTally(data, '2026-12-21', TODAY).daily), { hit: 0, of: 0 });
   });
 
+  group('Day-by-day chart', (check) => {
+    const data = fresh();
+    const daily = goal(data, { metric: 'zynMg', period: 'daily', start: '2026-12-21', great: 6, good: 12 });
+    run(data, G.addVersions(data, daily.id, [{ start: '2026-12-29', great: 3, good: 6 }], 'x'));
+    const total = goal(data, { metric: 'zynMg', period: 'weekly', start: '2026-12-21', great: 10, good: 20 });
+    const weight = goal(data, { metric: 'weight', period: 'weekly', start: '2026-12-21', great: 180, good: 182, better: 'lower' });
+    zyn(data, '2026-12-27', 9); zyn(data, '2026-12-28', 5); zyn(data, TODAY, 7);
+    run(data, C.setWeight(data.entries, '2026-12-28', 184)); run(data, C.setWeight(data.entries, TODAY, 180));
+    const of = (g, key) => G.trend(data, g, 4, TODAY).map((p) => p[key]);
+    check('one point per day, ending today', of(daily, 'day'), ['2026-12-27', '2026-12-28', '2026-12-29', TODAY]);
+    check('days not logged stay empty', of(daily, 'value'), [9, 5, null, 7]);
+    check('each day keeps the cutoffs in effect then', of(daily, 'cutoff').map((c) => c.great), [6, 6, 3, 3]);
+    check('each day is rated by those cutoffs', of(daily, 'rating'), ['good', 'great', null, 'bad']);
+    check('a weekly total builds up and starts over on Monday', of(total, 'value'), [9, 5, null, 12]);
+    check('a weekly total is rated as it stood', of(total, 'rating'), ['great', 'great', null, 'good']);
+    check('weight follows the average so far', of(weight, 'value'), [null, 184, null, 182]);
+    check('single weigh-ins are kept apart, without a rating', of(weight, 'raw'), [null, 184, null, 180]);
+  });
+
   group('No longer offered', (check) => {
     const data = fresh();
     data.goals.set('old', { id: 'old', metric: 'zynCount', period: 'daily', end: null });
