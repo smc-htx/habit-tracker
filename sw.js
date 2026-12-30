@@ -1,7 +1,7 @@
 // Keeps a complete copy of the app on the phone, so it opens without internet.
 // Entries are not kept here. They live in IndexedDB (js/store.js) and updates never touch them.
 // VERSION and FILES are filled in by `npm run release`. A new VERSION is what makes phones pick up an update.
-const VERSION = '48fb33e758c5';
+const VERSION = '9b629bfba5e6';
 const FILES = ["index.html","styles.css","manifest.webmanifest","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png","js/app.js","js/backup-view.js","js/backup.js","js/changes.js","js/dates.js","js/goals-view.js","js/goals.js","js/log-view.js","js/store.js","js/trend-view.js","js/updates.js","js/weight-view.js"];
 
 const PREFIX = 'habit-tracker-app-';
