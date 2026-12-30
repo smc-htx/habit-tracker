@@ -9,7 +9,7 @@ const withWeekday = { weekday: 'short', month: 'short', day: 'numeric' };
 const metricOf = (goal) => G.METRICS[goal.metric];
 
 export function createGoalsView({ getData, today, change, openDay }) {
-  let mode = 'day';      // 'day' | 'week'
+  let mode = 'board';    // 'board' (dashboard) | 'day' | 'week'
   let shown = null;      // the day being viewed; null follows today
   let openGoal = null;   // a goal id while its page is open
   let list = 'days';     // on a goal page: 'days' | 'weeks'
@@ -43,7 +43,72 @@ export function createGoalsView({ getData, today, change, openDay }) {
 
   // ---------- summary ----------
 
+  const viewSwitch = () => `<div class="switch three" role="group" aria-label="View">${[['board', 'Dashboard'], ['day', 'Day'], ['week', 'Week']]
+    .map(([key, name]) => `<button data-do="mode" data-mode="${key}" aria-pressed="${mode === key}">${name}</button>`).join('')}</div>`;
+
+  // ---------- dashboard ----------
+
+  /** A bar split by rating, with every count written out beneath it. */
+  function tallyBar(t, blankWord) {
+    const parts = [...Object.entries(RATINGS).map(([key, [symbol, word]]) => [key, symbol, word]), ['unrated', '•', 'No rating'], ['blank', '–', blankWord]].filter(([key]) => t[key]);
+    return `<div class="bar" aria-hidden="true">${parts.map(([key]) => `<i class="b-${key}" data-grow="${t[key]}"></i>`).join('')}</div>
+      <ul class="key">${parts.map(([key, symbol, word]) => `<li><i class="b-${key}" aria-hidden="true"></i>${symbol} ${word} <b>${t[key]}</b></li>`).join('')}</ul>`;
+  }
+  const score = (t, what) => {
+    const { hit, of } = G.onTarget(t);
+    return of ? `<p class="score"><b>${hit} of ${of}</b> ${what}</p>` : '<p class="score blank">Nothing logged yet</p>';
+  };
+  const percent = (t) => { const { hit, of } = G.onTarget(t); return of ? `${Math.round((hit / of) * 100)}%` : null; };
+
+  function dashboard() {
+    const data = getData();
+    const goals = G.sortedGoals(data).filter((g) => G.activeOn(data, g, today()));
+    const add = '<button class="wide" data-do="add">Add a goal</button>';
+    if (!goals.length) return `${viewSwitch()}<h1 class="board-title">Dashboard</h1><div class="card"><p>No goals yet. Add one, and this page will show how your days and weeks compare with it.</p></div>${add}`;
+
+    const monday = D.weekStart(today()), before = D.addDays(monday, -7);
+    const day1 = G.dayTally(data, today(), today()), now = G.weekTally(data, monday, today()), last = G.weekTally(data, before, today());
+    const hasDaily = goals.some((g) => g.period === 'daily');
+    const strip = now.days.map(({ day: d, future, tally }) => {
+      const { hit, of } = G.onTarget(tally);
+      return `<li><button data-do="day" data-day="${d}" ${future ? 'disabled' : ''} aria-label="${D.formatDay(d)}: ${of ? `${hit} of ${of} on target` : 'nothing rated'}">
+        <small ${d === today() ? 'class="now"' : ''}>${D.formatDay(d, { weekday: 'narrow' })}</small>${future ? '&nbsp;' : of ? `${hit}/${of}` : '–'}</button></li>`;
+    }).join('');
+    const lastWeek = percent(last.daily);
+    const weekly = Object.entries(RATINGS).filter(([key]) => now.weekly[key]).map(([key, [symbol, word]]) => `${symbol} ${word} ${now.weekly[key]}`);
+    if (now.weekly.blank) weekly.push(`– Not logged yet ${now.weekly.blank}`);
+
+    return `${viewSwitch()}<h1 class="board-title">Dashboard</h1>
+      ${hasDaily ? `<div class="card"><div class="card-head"><h2>Today so far</h2><small>${D.formatDay(today(), withWeekday)}</small></div>
+        ${score(day1, 'daily goals on target')}${tallyBar(day1, 'Not logged yet')}</div>` : ''}
+      <div class="card"><div class="card-head"><h2>This week so far</h2><small>${weekRange(monday)}</small></div>
+        ${hasDaily ? `${score(now.daily, 'daily results on target')}${tallyBar(now.daily, 'Not logged')}
+        <p class="note">${percent(now.daily) ?? 'Nothing'} on target so far. Last week: ${lastWeek ?? 'nothing logged'}.</p>
+        <ul class="strip">${strip}</ul>` : ''}
+        ${weekly.length ? `<p class="weekly"><b>Weekly goals:</b> ${weekly.join(' · ')}</p>` : ''}</div>
+      <table class="board"><thead><tr><th scope="col">Goal</th><th scope="col">Today</th><th scope="col">This week</th><th scope="col">Last week</th></tr></thead>
+        <tbody>${goals.map((g) => boardRow(data, g, monday, before)).join('')}</tbody></table>
+      <p class="note">Day counts show days on target out of days logged. Tap a goal to open it, or a day to see its details.</p>${add}`;
+  }
+
+  function boardRow(data, goal, monday, before) {
+    const m = metricOf(goal);
+    const mark = (rating) => (rating ? `<span class="mark ${rating}" role="img" aria-label="${RATINGS[rating][1]}">${RATINGS[rating][0]}</span>` : '');
+    const r = G.dayResult(data, goal, today(), today());
+    const value = r.value !== null ? m.format(r.value) : r.other ?? '–';
+    const week = (start) => {
+      const w = G.weekResult(data, goal, start, today());
+      if (goal.period === 'daily') return w.logged ? `${w.onTarget} of ${w.logged}` : '–';
+      return w.value === null ? '–' : `${mark(w.rating)}${m.format(w.value)}`;
+    };
+    return `<tr><th scope="row"><button data-do="open" data-goal="${goal.id}">${goalName(goal)}</button></th>
+      <td>${mark(r.rating)}${value}</td><td>${week(monday)}</td><td>${week(before)}</td></tr>`;
+  }
+
+  // ---------- day and week ----------
+
   function summary() {
+    if (mode === 'board') return dashboard();
     const data = getData();
     const all = G.sortedGoals(data);
     const monday = D.weekStart(day());
@@ -63,10 +128,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
       : `<div class="card"><p>${all.length ? 'No goals were in effect then.' : 'No goals yet. Add one to see each day rated against cutoffs you choose.'}</p></div>`;
 
     return `
-      <div class="switch" role="group" aria-label="View">
-        <button data-do="mode" data-mode="day" aria-pressed="${mode === 'day'}">Day</button>
-        <button data-do="mode" data-mode="week" aria-pressed="${mode === 'week'}">Week</button>
-      </div>
+      ${viewSwitch()}
       <header class="day">
         <button class="arrow" data-do="step" data-by="-1" aria-label="Previous ${mode}">‹</button>
         <div class="day-name"><h1>${title}</h1><p>${under}</p></div>
@@ -393,6 +455,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
     close: () => { openGoal = null; scrollTo(0, 0); },
     list: ({ list: l }) => { list = l; reach = l === 'days' ? 14 : 8; },
     more: () => { reach += list === 'days' ? 14 : 8; },
+    day: ({ day: d }) => { mode = 'day'; shown = d >= today() ? null : d; scrollTo(0, 0); },
     week: ({ day: d }) => { mode = 'week'; shown = d >= D.weekStart(today()) ? null : d; openGoal = null; scrollTo(0, 0); },
     fix: ({ day: d, goal }) => openDay(d, metricOf(getData().goals.get(goal)).card),
     add: () => addForm(),
@@ -415,7 +478,12 @@ export function createGoalsView({ getData, today, change, openDay }) {
     const goal = openGoal && getData().goals.get(openGoal);
     if (!goal) openGoal = null; // for example, after undoing a new goal
     const html = goal ? goalPage(goal) : summary();
-    if (node.dataset.html !== html) { node.innerHTML = html; node.dataset.html = html; }
+    if (node.dataset.html !== html) {
+      node.innerHTML = html;
+      node.dataset.html = html;
+      // Set from script, because the page's safety rules do not allow styles written into the HTML.
+      for (const part of node.querySelectorAll('[data-grow]')) part.style.flexGrow = part.getAttribute('data-grow');
+    }
   }
   return { render };
 }

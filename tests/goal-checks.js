@@ -198,6 +198,26 @@ export function goalChecks(group) {
     check('a book with entries cannot be removed', C.removeBook(data, [...data.books.keys()][0]), null);
   });
 
+  group('Dashboard', (check) => {
+    const data = fresh();
+    count(data);
+    goal(data, { metric: 'steps', period: 'daily', start: '2026-12-29', great: 10000, good: 7000 });
+    goal(data, { metric: 'reading', period: 'daily', start: '2026-12-21', great: 30, good: 15 });
+    goal(data, { metric: 'zynMg', period: 'weekly', start: '2026-12-21', great: 10, good: 20 });
+    zyn(data, '2026-12-28', 5); zyn(data, '2026-12-29', 9); zyn(data, TODAY, 7);
+    run(data, C.setSteps(data.entries, '2026-12-29', 12000));
+    run(data, C.saveReading(data, { day: '2026-12-29', title: 'Book', minutes: null, pages: 9 }, TODAY));
+    check('a day counts only the daily goals in effect then', G.dayTally(data, '2026-12-28', TODAY), { great: 1, good: 0, bad: 0, unrated: 0, blank: 1 });
+    check('pages only is logged without a rating', G.dayTally(data, '2026-12-29', TODAY), { great: 1, good: 0, bad: 1, unrated: 1, blank: 0 });
+    check('today counts what is still to log', G.dayTally(data, TODAY, TODAY), { great: 0, good: 1, bad: 0, unrated: 0, blank: 2 });
+    const w = G.weekTally(data, '2026-12-28', TODAY);
+    check("the week adds up, without counting today's blanks as gaps", w.daily, { great: 2, good: 1, bad: 1, unrated: 1, blank: 1 });
+    check('on target is Good or better out of rated', G.onTarget(w.daily), { hit: 3, of: 4 });
+    check('weekly goals are counted apart', w.weekly, { great: 0, good: 0, bad: 1, unrated: 0, blank: 0 });
+    check('later days are empty', w.days.map((d) => d.future), [false, false, false, true, true, true, true]);
+    check('a week with nothing logged has no score', G.onTarget(G.weekTally(data, '2026-12-21', TODAY).daily), { hit: 0, of: 0 });
+  });
+
   group('No longer offered', (check) => {
     const data = fresh();
     data.goals.set('old', { id: 'old', metric: 'zynCount', period: 'daily', end: null });

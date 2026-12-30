@@ -142,6 +142,37 @@ export function weekResult(data, goal, monday, today, through = D.addDays(monday
 /** Whether a goal belongs on a day's or week's summary. */
 export const activeOn = (data, goal, day) => cutoffOn(data, goal, day) !== null;
 
+// ---------- dashboard ----------
+
+const emptyTally = () => ({ great: 0, good: 0, bad: 0, unrated: 0, blank: 0 });
+/** Good or better, out of everything rated. */
+export const onTarget = (t) => ({ hit: t.great + t.good, of: t.great + t.good + t.bad });
+
+/** How one day's daily goals went. `blank` is not logged; `unrated` is logged but cannot be rated, such as pages only. */
+export function dayTally(data, day, today) {
+  const tally = emptyTally();
+  for (const goal of sortedGoals(data)) {
+    if (goal.period !== 'daily' || !activeOn(data, goal, day)) continue;
+    const r = dayResult(data, goal, day, today);
+    tally[r.rating ?? (r.other ? 'unrated' : 'blank')] += 1;
+  }
+  return tally;
+}
+
+/** A week's daily goals added together, plus how each weekly goal is rated. Days after today are left out. */
+export function weekTally(data, monday, today) {
+  const days = Array.from({ length: 7 }, (_, i) => D.addDays(monday, i)).map((day) => ({ day, future: day > today, tally: day > today ? emptyTally() : dayTally(data, day, today) }));
+  const daily = emptyTally();
+  for (const { day, tally } of days) {
+    for (const key of Object.keys(daily)) if (!(key === 'blank' && day === today)) daily[key] += tally[key]; // today is not a gap until it ends
+  }
+  const weekly = emptyTally();
+  for (const goal of sortedGoals(data)) {
+    if (goal.period === 'weekly' && activeOn(data, goal, monday)) weekly[weekResult(data, goal, monday, today).rating ?? 'blank'] += 1;
+  }
+  return { days, daily, weekly };
+}
+
 // ---------- changes, in the same shape as changes.js ----------
 
 const nextSeq = (data) => Math.max(0, ...[...data.cutoffs.values()].map((c) => c.seq)) + 1;
