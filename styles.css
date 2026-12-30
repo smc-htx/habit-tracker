@@ -94,6 +94,19 @@ dialog form { display: grid; gap: 14px; }
 .weeks .note { grid-column: 1 / -1; }
 #tab-weight h1 { margin: 6px 0 12px; }
 
+.book { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 4px; }
+.book span { min-width: 0; overflow-wrap: anywhere; }
+.book .link { flex: none; font-size: 15px; }
+.taps span { text-align: left; min-width: 0; overflow-wrap: anywhere; }
+.taps button { gap: 12px; }
+.taps button small:last-child { flex: none; }
+.taps span small { display: block; }
+.suggest { display: flex; flex-wrap: wrap; gap: 8px; }
+.suggest:empty { display: none; }
+.suggest button { min-height: 44px; padding: 0 14px; overflow-wrap: anywhere; }
+summary { min-height: 44px; display: flex; align-items: center; color: var(--accent); font-size: 15px; cursor: pointer; margin-top: 8px; }
+details .taps { margin-top: 0; }
+
 /* Goals */
 .inline { display: inline !important; }
 small { color: var(--soft); font-size: 14px; font-weight: 400; }

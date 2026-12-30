@@ -3,6 +3,7 @@ import * as C from './changes.js';
 import { openStore } from './store.js';
 import { createGoalsView } from './goals-view.js';
 import { createWeightView } from './weight-view.js';
+import { createLogView } from './log-view.js';
 
 const $ = (id) => document.getElementById(id);
 const UNDO_LIMIT = 50;
@@ -85,6 +86,7 @@ function render() {
   renderStrengths();
   renderTaps('alcohol', live);
   renderPrayer(live);
+  logView.render(live);
   weightView.render();
   goalsView.render();
 
@@ -308,6 +310,7 @@ function openDay(d, card) {
   $(`card-${card}`).scrollIntoView({ block: 'center' });
 }
 
+const logView = createLogView({ getData: () => data, day, today, change, total, setHtml });
 const weightView = createWeightView({ getData: () => data, change });
 const goalsView = createGoalsView({ getData: () => data, today, change, openDay });
 

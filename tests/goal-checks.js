@@ -5,7 +5,7 @@ import { weekAverage } from '../js/weight-view.js';
 
 export function goalChecks(group) {
   const TODAY = '2026-12-30'; // a Wednesday; its week runs December 28 to January 3
-  const fresh = () => ({ entries: new Map(), goals: new Map(), cutoffs: new Map() });
+  const fresh = () => ({ entries: new Map(), books: new Map(), goals: new Map(), cutoffs: new Map(), meta: new Map() });
   const run = (data, change) => { C.applyTo(data, change); return change; };
   const zyn = (data, day, count) => {
     if (!count) run(data, C.setNone(data.entries, 'zyn', day, true));
@@ -148,6 +148,43 @@ export function goalChecks(group) {
       ['21', '22', '23', '24'].forEach((n, i) => run(d, C.setWeight(d.entries, `2026-12-${n}`, i ? 182 : 182.1)));
       return G.weekResult(d, h, '2026-12-21', TODAY).rating;
     })(), 'great');
+  });
+
+  group('Exercise', (check) => {
+    const data = fresh();
+    const g = goal(data, { metric: 'exercise', period: 'daily', start: '2026-12-21', great: 30, good: 15 });
+    const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };
+    run(data, C.setNone(data.entries, 'exercise', '2026-12-29', true));
+    check('"None today" is a real zero and a blank is not', [at('2026-12-29'), at('2026-12-28')], [[0, 'bad'], [null, null]]);
+    run(data, C.saveExercise(data.entries, { day: '2026-12-29', kind: 'Walk', minutes: 20 }));
+    run(data, C.saveExercise(data.entries, { day: '2026-12-29', kind: 'Weights', minutes: 15 }));
+    check('two sessions add up and replace the zero', [at('2026-12-29'), data.entries.has(C.noneId('exercise', '2026-12-29'))], [[35, 'great'], false]);
+  });
+
+  group('Reading', (check) => {
+    const data = fresh();
+    const g = goal(data, { metric: 'reading', period: 'daily', start: '2026-12-21', great: 30, good: 15 });
+    const read = (day, title, minutes, pages) => run(data, C.saveReading(data, { day, title, minutes, pages }, TODAY));
+    const now = () => C.currentBook(data)?.title ?? null;
+    read('2026-12-28', 'Book One', 20, null);
+    check('the first book becomes the current one', now(), 'Book One');
+    read('2026-12-29', 'book one', null, 12);
+    check('the same title is the same book, whatever the capitals', data.books.size, 1);
+    const r = G.dayResult(data, g, '2026-12-29', TODAY);
+    check('a day with only pages is shown but not rated', [r.value, r.other, r.rating], [null, '12 pages', null]);
+    check('and is left out of the score', G.weekResult(data, g, '2026-12-28', TODAY).logged, 1);
+    const before = JSON.stringify([[...data.books], [...data.meta], [...data.entries]]);
+    const switched = read(TODAY, 'Book Two', 10, 5);
+    check('a new title today becomes the current book', now(), 'Book Two');
+    C.applyTo(data, C.reverse(switched));
+    check('undo removes the new book and brings the old one back', JSON.stringify([[...data.books], [...data.meta], [...data.entries]]), before);
+    run(data, C.finishBook(data, [...data.books.keys()][0], TODAY));
+    check('finishing clears the current book', now(), null);
+    read('2026-12-28', 'Book One', 5, null);
+    check('logging an earlier day keeps it finished', [data.books.size, now()], [1, null]);
+    run(data, C.saveBook(data, [...data.books.keys()][0], 'Book One', null));
+    check('clearing the finish date makes it current again', now(), 'Book One');
+    check('a book with entries cannot be removed', C.removeBook(data, [...data.books.keys()][0]), null);
   });
 
   group('No longer offered', (check) => {

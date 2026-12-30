@@ -39,7 +39,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
   const weekRange = (monday) => `${D.formatDay(monday, short)} – ${D.formatDay(D.addDays(monday, 6), short)}`;
   const targetText = (w) => (w.logged ? `${w.onTarget} of ${w.logged} on target${w.soFar ? ' so far' : ''}` : w.soFar ? 'Nothing logged yet' : 'Nothing logged');
   const loggedText = (w) => `${w.logged} of 7 days logged`;
-  const blankDay = (r) => (r.value !== null ? 'No rating' : r.soFar ? 'Not logged yet' : 'Not logged');
+  const blankDay = (r) => (r.other ? `${r.other}, no rating` : r.value !== null ? 'No rating' : r.soFar ? 'Not logged yet' : 'Not logged');
 
   // ---------- summary ----------
 
@@ -121,8 +121,8 @@ export function createGoalsView({ getData, today, change, openDay }) {
 
   function cell(goal, r) {
     if (r.future) return '<td></td>';
-    const [symbol, word] = r.rating ? RATINGS[r.rating] : r.value !== null ? ['•', 'Logged, no rating'] : ['–', 'Not logged'];
-    const said = `${D.formatDay(r.day)}: ${r.value === null ? '' : `${metricOf(goal).format(r.value)}, `}${word}${r.soFar ? ' so far' : ''}`;
+    const [symbol, word] = r.rating ? RATINGS[r.rating] : r.value !== null || r.other ? ['•', 'Logged, no rating'] : ['–', 'Not logged'];
+    const said = `${D.formatDay(r.day)}: ${r.value === null ? (r.other ? `${r.other}, ` : '') : `${metricOf(goal).format(r.value)}, `}${word}${r.soFar ? ' so far' : ''}`;
     return `<td><button class="cell ${r.rating ?? ''}" data-do="fix" data-day="${r.day}" data-goal="${goal.id}" aria-label="${said}">${symbol}</button></td>`;
   }
 
@@ -190,7 +190,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
 
   const field = (label, id, attrs) => `<label>${label} <input id="${id}" autocomplete="off" ${attrs}></label>`;
   function valueField(metric, label, id, value) {
-    const unit = { hours: ', in hours (7.5 is 7 h 30 min)', number: { 'Zyn mg': ', in mg', Prayers: ', prayers done', Weight: ', in lb' }[metric.name] ?? '', time: '', plain: '' }[metric.input];
+    const unit = { minutes: ', in minutes', hours: ', in hours (7.5 is 7 h 30 min)', number: { 'Zyn mg': ', in mg', Prayers: ', prayers done', Weight: ', in lb' }[metric.name] ?? '', time: '', plain: '' }[metric.input];
     const v = value === undefined ? '' : `value="${metric.toInput(value)}"`;
     return field(`${label}${unit}`, id, metric.input === 'time' ? `type="time" ${v}` : `type="text" inputmode="decimal" ${v}`);
   }
@@ -205,7 +205,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
         valueField(plain, `${key === 'great' ? 'Great' : 'Good'}, ${end}`, `${id(key)}-${end}`, c[key]?.[i])).join('')}</div>`).join('');
     }
     if (compact) {
-      const unit = m.input === 'hours' ? ', hours' : '';
+      const unit = { hours: ', hours', minutes: ', minutes' }[m.input] ?? '';
       return `<div class="pair">${valueField(plain, `Great${unit}`, id('great'), c.great)}${valueField(plain, `Good${unit}`, id('good'), c.good)}</div>`;
     }
     return valueField(m, 'Great', id('great'), c.great) + valueField(m, 'Good', id('good'), c.good);

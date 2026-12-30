@@ -106,6 +106,83 @@ export function setWeight(entries, day, pounds) {
     edits: [edit(entries, id, pounds === null ? null : { id, type: 'weight', day, pounds })] };
 }
 
+/** Logging something replaces "None today". */
+const clearNone = (entries, type, day) => (entries.has(noneId(type, day)) ? [edit(entries, noneId(type, day), null)] : []);
+
+/** Adds an exercise session, or replaces the one with this id. */
+export function saveExercise(entries, { id, day, kind, minutes }) {
+  const old = id && entries.get(id);
+  const after = { id: id ?? newId(), type: 'exercise', day, at: old?.at ?? Date.now(), kind, minutes };
+  return { label: `${kind} ${old ? 'changed' : 'added'}, ${minutes} min`, day, edits: [edit(entries, after.id, after), ...clearNone(entries, 'exercise', day)] };
+}
+
+export function removeEntry(entries, id, label) {
+  const old = entries.get(id);
+  return old ? { label, day: old.day, edits: [edit(entries, id, null)] } : null;
+}
+
+// ---------- books ----------
+
+const bookEdit = (data, id, after) => ({ store: 'books', id, before: data.books.get(id) ?? null, after });
+const currentEdit = (data, value) => ({ store: 'meta', id: 'currentBook', before: data.meta.get('currentBook') ?? null, after: value ? { id: 'currentBook', value } : null });
+
+export function currentBook(data) {
+  const book = data.books.get(data.meta.get('currentBook')?.value);
+  return book && !book.finished ? book : null;
+}
+
+/** The book a title means on a day: one still being read, or one finished that day or later. */
+export function findBook(data, title, day) {
+  const same = [...data.books.values()].filter((b) => b.title.toLowerCase() === title.toLowerCase());
+  return same.find((b) => !b.finished) ?? same.find((b) => b.finished >= day) ?? null;
+}
+
+/** Adds or replaces a reading session. A new title becomes a new book. */
+export function saveReading(data, { id, day, title, minutes, pages }, today) {
+  const { entries } = data;
+  const old = id && entries.get(id);
+  const kept = old && data.books.get(old.book);
+  const found = kept?.title.toLowerCase() === title.toLowerCase() ? kept : findBook(data, title, day);
+  const book = found ?? { id: newId(), title, finished: null };
+  const after = { id: id ?? newId(), type: 'reading', day, at: old?.at ?? Date.now(), book: book.id, minutes, pages };
+  const edits = [edit(entries, after.id, after), ...clearNone(entries, 'reading', day)];
+  if (!found) edits.push(bookEdit(data, book.id, book));
+  if (!book.finished && currentBook(data)?.id !== book.id && (day === today || !currentBook(data))) edits.push(currentEdit(data, book.id));
+  return { label: old ? 'Reading changed' : 'Reading added', day, edits };
+}
+
+export function finishBook(data, id, day) {
+  const edits = [bookEdit(data, id, { ...data.books.get(id), finished: day })];
+  if (currentBook(data)?.id === id) edits.push(currentEdit(data, null));
+  return { label: 'Book finished', day, edits };
+}
+
+/** Changes a book's title or finish date. No finish date makes it the current book again. */
+export function saveBook(data, id, title, finished) {
+  const old = data.books.get(id);
+  if (old.title === title && old.finished === finished) return null;
+  const edits = [bookEdit(data, id, { ...old, title, finished })];
+  if (old.finished && !finished) edits.push(currentEdit(data, id));
+  return { label: 'Book changed', edits };
+}
+
+export const bookInUse = (data, id) => [...data.entries.values()].some((e) => e.type === 'reading' && e.book === id);
+
+export function removeBook(data, id) {
+  if (bookInUse(data, id)) return null;
+  const edits = [bookEdit(data, id, null)];
+  if (data.meta.get('currentBook')?.value === id) edits.push(currentEdit(data, null));
+  return { label: 'Book removed', edits };
+}
+
+/** A day's reading. Minutes or pages are null when none of the day's sessions gave them. */
+export function readingOn(entries, day) {
+  const sessions = tapsFor(entries, 'reading', day);
+  const sum = (key) => { const given = sessions.filter((s) => s[key]); return given.length ? given.reduce((n, s) => n + s[key], 0) : null; };
+  const none = entries.has(noneId('reading', day));
+  return { sessions, none, minutes: none ? 0 : sum('minutes'), pages: sum('pages') };
+}
+
 export function setNone(entries, type, day, on) {
   const id = noneId(type, day);
   if (on === entries.has(id) || (on && tapsFor(entries, type, day).length)) return null;

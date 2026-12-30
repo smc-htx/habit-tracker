@@ -78,6 +78,32 @@
       <div id="prayer-list"></div>
       <button id="prayer-none" class="link">None today</button>
     </article>
+
+    <article id="card-exercise" class="card" aria-labelledby="exercise-title">
+      <div class="card-head">
+        <h2 id="exercise-title">Exercise</h2>
+        <p id="exercise-total" class="total"></p>
+      </div>
+      <div class="actions alone">
+        <button id="exercise-add" class="primary">Add</button>
+        <button id="exercise-none" class="secondary" aria-pressed="false">None today</button>
+      </div>
+      <ul id="exercise-list" class="taps"></ul>
+    </article>
+
+    <article id="card-reading" class="card" aria-labelledby="reading-title">
+      <div class="card-head">
+        <h2 id="reading-title">Reading</h2>
+        <p id="reading-total" class="total"></p>
+      </div>
+      <div id="book-now"></div>
+      <div class="actions alone">
+        <button id="reading-add" class="primary">Add</button>
+        <button id="reading-none" class="secondary" aria-pressed="false">None today</button>
+      </div>
+      <ul id="reading-list" class="taps"></ul>
+      <details id="finished"><summary id="finished-count"></summary><ul id="finished-list" class="taps"></ul></details>
+    </article>
   </section>
 
   <section id="tab-weight" hidden>
@@ -133,6 +159,8 @@
     <button type="button" id="tap-remove" class="link">Remove this entry</button>
   </form>
 </dialog>
+
+<dialog id="log-dialog" aria-labelledby="log-title"><form id="log-form" novalidate></form></dialog>
 
 <dialog id="goal-dialog" aria-labelledby="goal-form-title"><form id="goal-form" novalidate></form></dialog>
 </body>

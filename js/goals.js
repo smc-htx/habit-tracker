@@ -5,7 +5,7 @@
 //           Weight versions also hold `better`. For a range, great and good are each [low, high].
 
 import * as D from './dates.js';
-import { sleepId, daySummary, weightId, prayerId, PRAYERS } from './changes.js';
+import { sleepId, daySummary, weightId, prayerId, readingOn, PRAYERS } from './changes.js';
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -47,6 +47,14 @@ export const METRICS = {
     format: (v) => String(round1(v)), toInput: String, parse: Number,
     // Once one prayer is answered, any left unanswered count as not done.
     value: (e, day) => { const p = e.get(prayerId(day)); return p ? Object.keys(PRAYERS).filter((k) => p[k]).length : null; } },
+  exercise: { name: 'Exercise', card: 'exercise', input: 'minutes', better: 'higher', week: 'total',
+    format: D.formatDuration, toInput: String, parse: Number,
+    value: (e, day) => { const s = daySummary(e, 'exercise', day); return s.logged ? s.taps.reduce((n, t) => n + t.minutes, 0) : null; } },
+  reading: { name: 'Reading', card: 'reading', input: 'minutes', better: 'higher', week: 'total',
+    format: D.formatDuration, toInput: String, parse: Number,
+    value: (e, day) => readingOn(e, day).minutes,
+    // Goals are in minutes, so a day with only pages is shown but not rated.
+    other: (e, day) => { const r = readingOn(e, day); return r.minutes === null && r.pages ? `${r.pages} ${r.pages === 1 ? 'page' : 'pages'}` : null; } },
   // Only the weekly average is rated, and each version says which direction is better.
   weight: { name: 'Weight', card: 'weight', input: 'number', better: null, week: 'average', round: round1, weeklyOnly: true,
     format: (v) => `${v.toFixed(1)} lb`, toInput: String, parse: Number,
@@ -106,7 +114,7 @@ export function dayResult(data, goal, day, today) {
   const value = day > today ? null : metric.value(data.entries, day);
   const cutoff = cutoffOn(data, goal, day);
   return {
-    day, value, cutoff, future: day > today, soFar: day === today,
+    day, value, other: day > today ? null : metric.other?.(data.entries, day) ?? null, cutoff, future: day > today, soFar: day === today,
     rating: goal.period === 'daily' && value !== null && cutoff ? rate(betterOf(metric, cutoff), value, cutoff) : null,
   };
 }

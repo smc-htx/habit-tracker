@@ -6,6 +6,7 @@ A small daily tracker that runs entirely in the phone's browser. There is no acc
 - `js/dates.js`: day, week and sleep calculations
 - `js/changes.js`: what each tap changes, and how undo reverses it
 - `js/goals.js`: goals, cutoffs, ratings and scheduled steps
+- `js/log-view.js`: the Exercise and Reading cards
 - `js/weight-view.js`: the Weight tab
 - `js/goals-view.js`: the Goals tab
 - `js/store.js`: saving on the device (IndexedDB)
