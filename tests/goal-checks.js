@@ -150,7 +150,18 @@ export function goalChecks(group) {
     })(), 'great');
   });
 
-  group('Exercise', (check) => {
+  group('Steps', (check) => {
+    const data = fresh();
+    const g = goal(data, { metric: 'steps', period: 'daily', start: '2026-12-21', great: 10000, good: 7000 });
+    const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };
+    run(data, C.setSteps(data.entries, '2026-12-28', 7000)); run(data, C.setSteps(data.entries, '2026-12-28', 10000));
+    run(data, C.setSteps(data.entries, '2026-12-29', 0));
+    check('a new number replaces the old one, 0 is real, blank is not logged', [at('2026-12-28'), at('2026-12-29'), at(TODAY)], [[10000, 'great'], [0, 'bad'], [null, null]]);
+    run(data, C.saveExercise(data.entries, { day: '2026-12-29', kind: 'Run', minutes: 30 }));
+    check('workouts do not change steps', at('2026-12-29'), [0, 'bad']);
+  });
+
+  group('Workout', (check) => {
     const data = fresh();
     const g = goal(data, { metric: 'exercise', period: 'daily', start: '2026-12-21', great: 30, good: 15 });
     const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };

@@ -1,11 +1,11 @@
-// The Exercise and Reading cards on the Today tab, and the forms they open.
+// The Steps, Workout and Reading cards on the Today tab, and the forms they open.
 import * as D from './dates.js';
 import * as C from './changes.js';
 
 const $ = (id) => document.getElementById(id);
 /** Titles and exercise types are typed by hand, so they are always escaped before going into the page. */
 const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const FIRST_KINDS = ['Walk', 'Run', 'Weights'];
+const FIRST_KINDS = ['Weights', 'Run', 'Bike'];
 const pagesText = (n) => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
 export function createLogView({ getData, day, today, change, total, setHtml }) {
@@ -24,6 +24,13 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
 
   function render(live) {
     const data = getData();
+    const steps = data.entries.get(C.stepsId(day()))?.steps;
+    total($('steps-total'), steps === undefined ? null : steps.toLocaleString('en-US'));
+    if (document.activeElement !== $('steps')) {
+      $('steps').value = steps ?? '';
+      $('steps').dataset.day = day();
+    }
+
     const ex = C.daySummary(data.entries, 'exercise', day());
     total($('exercise-total'), !ex.logged ? null : ex.none ? '0' : D.formatDuration(ex.taps.reduce((n, t) => n + t.minutes, 0)));
     noneButton('exercise', live, ex.none, ex.count > 0);
@@ -72,14 +79,14 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     const d = old ? old.day : day();
     const recent = [...entries.values()].filter((e) => e.type === 'exercise').sort((a, b) => b.at - a.at).map((e) => e.kind);
     openForm({
-      title: old ? 'Edit exercise' : 'Add exercise',
+      title: old ? 'Edit workout' : 'Add a workout',
       body: `${suggest('log-kind', [...new Set([...recent, ...FIRST_KINDS])].slice(0, 5))}
         ${box('Type', 'log-kind', old?.kind, 'maxlength="60"')}${box('Minutes', 'log-minutes', old?.minutes, 'inputmode="numeric"')}${counts(d)}`,
       removeLabel: old && 'Remove this entry',
-      onRemove: () => change(() => C.removeEntry(entries, id, 'Exercise removed')),
+      onRemove: () => change(() => C.removeEntry(entries, id, 'Workout removed')),
       onSave: () => {
         const kind = $('log-kind').value.trim(), minutes = whole('log-minutes', 1440);
-        if (!kind) return 'Enter a type, such as Walk.';
+        if (!kind) return 'Enter a type, such as Weights.';
         if (!minutes) return 'Enter whole minutes, such as 30.';
         change(() => C.saveExercise(getData().entries, { id, day: d, kind, minutes }));
         return '';
@@ -147,6 +154,15 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     if (act === 'remove') { $('log-dialog').close(); remove(); }
   });
 
+  /** Saves the steps box when you leave it, or when the app is put away. */
+  function commit() {
+    const d = $('steps').dataset.day, text = $('steps').value;
+    if (d) change(() => C.setSteps(getData().entries, d, text === '' ? null : Number(text)));
+  }
+  $('steps').addEventListener('input', () => { $('steps').value = $('steps').value.replace(/\D/g, '').slice(0, 6); });
+  $('steps').addEventListener('blur', commit);
+  $('steps').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('steps').blur(); });
+
   const forms = { exercise: exerciseForm, reading: readingForm };
   for (const type of Object.keys(forms)) {
     $(`${type}-add`).addEventListener('click', () => forms[type]());
@@ -170,5 +186,5 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     if (id) bookForm(id);
   });
 
-  return { render };
+  return { render, commit };
 }

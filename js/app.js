@@ -316,7 +316,7 @@ const goalsView = createGoalsView({ getData: () => data, today, change, openDay 
 
 document.addEventListener('visibilitychange', () => {
   if (!data) return;
-  if (document.hidden) commitSleep();
+  if (document.hidden) { commitSleep(); logView.commit(); }
   else queue = queue.then(async () => { data = await store.load(); }).catch(saveFailed).finally(() => { if (!typingSleep()) showSavedSleep(); render(); });
 });
 setInterval(() => { if (data && !document.hidden) render(); }, 20000);

@@ -109,7 +109,17 @@ export function setWeight(entries, day, pounds) {
 /** Logging something replaces "None today". */
 const clearNone = (entries, type, day) => (entries.has(noneId(type, day)) ? [edit(entries, noneId(type, day), null)] : []);
 
-/** Adds an exercise session, or replaces the one with this id. */
+export const stepsId = (day) => `steps:${day}`;
+
+/** One total per day. Null clears it; 0 is a real zero. */
+export function setSteps(entries, day, steps) {
+  const id = stepsId(day);
+  if ((entries.get(id)?.steps ?? null) === steps) return null;
+  return { label: steps === null ? 'Steps cleared' : `Steps saved, ${steps.toLocaleString('en-US')}`, day,
+    edits: [edit(entries, id, steps === null ? null : { id, type: 'steps', day, steps })] };
+}
+
+/** Adds a workout (saved as "exercise"), or replaces the one with this id. */
 export function saveExercise(entries, { id, day, kind, minutes }) {
   const old = id && entries.get(id);
   const after = { id: id ?? newId(), type: 'exercise', day, at: old?.at ?? Date.now(), kind, minutes };

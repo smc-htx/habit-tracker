@@ -5,7 +5,7 @@
 //           Weight versions also hold `better`. For a range, great and good are each [low, high].
 
 import * as D from './dates.js';
-import { sleepId, daySummary, weightId, prayerId, readingOn, PRAYERS } from './changes.js';
+import { sleepId, daySummary, weightId, prayerId, stepsId, readingOn, PRAYERS } from './changes.js';
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -47,7 +47,10 @@ export const METRICS = {
     format: (v) => String(round1(v)), toInput: String, parse: Number,
     // Once one prayer is answered, any left unanswered count as not done.
     value: (e, day) => { const p = e.get(prayerId(day)); return p ? Object.keys(PRAYERS).filter((k) => p[k]).length : null; } },
-  exercise: { name: 'Exercise', card: 'exercise', input: 'minutes', better: 'higher', week: 'total',
+  steps: { name: 'Steps', card: 'steps', input: 'number', better: 'higher', week: 'total',
+    format: (v) => Math.round(v).toLocaleString('en-US'), toInput: String, parse: Number,
+    value: (e, day) => e.get(stepsId(day))?.steps ?? null },
+  exercise: { name: 'Workout time', card: 'exercise', input: 'minutes', better: 'higher', week: 'total',
     format: D.formatDuration, toInput: String, parse: Number,
     value: (e, day) => { const s = daySummary(e, 'exercise', day); return s.logged ? s.taps.reduce((n, t) => n + t.minutes, 0) : null; } },
   reading: { name: 'Reading', card: 'reading', input: 'minutes', better: 'higher', week: 'total',

@@ -194,7 +194,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
     const v = value === undefined ? '' : `value="${metric.toInput(value)}"`;
     return field(`${label}${unit}`, id, metric.input === 'time' ? `type="time" ${v}` : `type="text" inputmode="decimal" ${v}`);
   }
-  const readValue = (metric, id) => { const t = $(id).value.trim().replace(',', '.'); return t ? metric.parse(t) : NaN; };
+  const readValue = (metric, id) => { const t = $(id).value.trim().replace(/,(?=\d{3}(\D|$))/g, '').replace(',', '.'); return t ? metric.parse(t) : NaN; };
   const direction = (better) => ({ earlier: 'Earlier is better.', higher: 'Higher is better.', lower: 'Lower is better.', range: 'Staying within the range is better.' }[better]);
 
   /** The Great and Good boxes. A range has a low and a high for each. `id` turns "great" into an element id. */
