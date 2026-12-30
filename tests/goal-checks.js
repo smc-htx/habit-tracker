@@ -1,0 +1,108 @@
+import * as D from '../js/dates.js';
+import * as C from '../js/changes.js';
+import * as G from '../js/goals.js';
+
+export function goalChecks(group) {
+  const TODAY = '2026-12-30'; // a Wednesday; its week runs December 28 to January 3
+  const fresh = () => ({ entries: new Map(), goals: new Map(), cutoffs: new Map() });
+  const run = (data, change) => { C.applyTo(data, change); return change; };
+  const zyn = (data, day, count) => {
+    if (!count) run(data, C.setNone(data.entries, 'zyn', day, true));
+    for (let i = 0; i < count; i++) run(data, C.addZynAt(data.entries, day, `${10 + i}:00`, 3));
+  };
+  const goal = (data, options) => { const c = run(data, G.addGoal(data, options)); return data.goals.get(c.edits[0].id); };
+  const count = (data, more = {}) => goal(data, { metric: 'zynCount', period: 'daily', start: '2026-12-21', great: 6, good: 8, ...more });
+
+  group('Ratings', (check) => {
+    const lower = { great: 6, good: 8 }, higher = { great: 480, good: 420 };
+    check('lower is better, at each cutoff and just past it', [6, 7, 8, 9].map((v) => G.rate('lower', v, lower)), ['great', 'good', 'good', 'bad']);
+    check('higher is better, at each cutoff and just short of it', [480, 479, 420, 419].map((v) => G.rate('higher', v, higher)), ['great', 'good', 'good', 'bad']);
+    const bed = { great: G.bedMinutes('22:30'), good: G.bedMinutes('23:30') };
+    check('bedtimes: 10:30 p.m., 11:15 p.m., 12:45 a.m.', ['22:30', '23:15', '00:45'].map((t) => G.rate('earlier', G.bedMinutes(t), bed)), ['great', 'good', 'bad']);
+    const late = { great: G.bedMinutes('23:45'), good: G.bedMinutes('00:30') };
+    check('cutoffs that cross midnight', ['23:50', '00:30', '00:31'].map((t) => G.rate('earlier', G.bedMinutes(t), late)), ['good', 'good', 'bad']);
+    check('cutoffs in the wrong order are refused', [G.cutoffProblem('zynCount', 8, 6), G.cutoffProblem('hours', 420, 480), G.cutoffProblem('bed', late.good, late.great)].every(Boolean), true);
+    check('Great and Good may be equal', G.cutoffProblem('zynCount', 0, 0), '');
+  });
+
+  group('Missing days', (check) => {
+    const data = fresh(), g = count(data);
+    zyn(data, '2026-12-28', 0); zyn(data, '2026-12-30', 9);
+    const w = G.weekResult(data, g, '2026-12-28', TODAY);
+    check('a real zero is Great, a blank has no rating', w.days.slice(0, 3).map((d) => d.rating), ['great', null, 'bad']);
+    check('blank and future days are left out of the score', [w.onTarget, w.logged], [1, 2]);
+    check('only days after today are future', w.days.map((d) => d.future), [false, false, false, true, true, true, true]);
+    check('today and this week are "so far"', [w.days[2].soFar, w.days[1].soFar, w.soFar], [true, false, true]);
+    check('a finished week is not "so far"', G.weekResult(data, g, '2026-12-21', TODAY).soFar, false);
+    check('a week is still "so far" on its Sunday', G.weekResult(data, g, '2026-12-28', '2027-01-03').soFar, true);
+    check('a week is over on the next Monday', G.weekResult(data, g, '2026-12-28', '2027-01-04').soFar, false);
+  });
+
+  group('Sleep goals', (check) => {
+    const data = fresh();
+    run(data, C.setSleep(data.entries, '2026-12-30', { bed: '23:15' }, '2026-12-29'));
+    const bed = goal(data, { metric: 'bed', period: 'daily', start: '2026-12-01', great: 1350, good: 1410 });
+    const hours = goal(data, { metric: 'hours', period: 'daily', start: '2026-12-01', great: 480, good: 420 });
+    check('a bedtime counts on the evening it was entered for', [G.dayResult(data, bed, '2026-12-29', TODAY).rating, G.dayResult(data, bed, '2026-12-30', TODAY).rating], ['good', null]);
+    check('hours are not logged until the wake time is in', G.dayResult(data, hours, '2026-12-30', TODAY).value, null);
+    run(data, C.setSleep(data.entries, '2026-12-30', { wake: '06:45' }));
+    check('hours count toward the day you wake up', [G.dayResult(data, hours, '2026-12-30', TODAY).rating, G.dayResult(data, hours, '2026-12-29', TODAY).rating], ['good', null]);
+  });
+
+  group('Changing goals', (check) => {
+    const data = fresh(), g = count(data);
+    for (const d of ['2026-12-20', '2026-12-29', '2026-12-30']) zyn(data, d, 7);
+    const ratings = () => ['2026-12-20', '2026-12-29', '2026-12-30'].map((d) => G.dayResult(data, g, d, '2026-12-31').rating);
+    check('no rating before the first cutoffs began', ratings(), [null, 'good', 'good']);
+    const original = JSON.stringify([...data.cutoffs.values()][0]);
+    const changed = run(data, G.addVersions(data, g.id, [{ start: '2026-12-30', great: 4, good: 6 }], ''));
+    check('the last day of old cutoffs and first day of new ones', ratings(), [null, 'good', 'bad']);
+    check('the old version is kept as it was', JSON.stringify([...data.cutoffs.values()][0]), original);
+    run(data, G.addVersions(data, g.id, [{ start: '2026-12-30', great: 5, good: 7 }], ''));
+    check('two changes on one day: the later one counts', ratings()[2], 'good');
+    check('both are still saved', data.cutoffs.size, 3);
+    C.applyTo(data, C.reverse(changed));
+    check('undo removes only its own version', data.cutoffs.size, 2);
+  });
+
+  group('Scheduled steps', (check) => {
+    const data = fresh(), g = count(data);
+    const starts = () => G.upcoming(data, g, TODAY).map((c) => c.start);
+    run(data, G.addVersions(data, g.id, [{ start: '2027-01-13', great: 5, good: 7 }, { start: '2027-01-27', great: 4, good: 6 }], ''));
+    const push = run(data, G.pushBack(data, g, 7, TODAY));
+    check('pushing back 7 days moves every remaining step', starts(), ['2027-01-20', '2027-02-03']);
+    check('the old date keeps the earlier cutoffs', G.cutoffOn(data, g, '2027-01-19').great, 6);
+    check('the new date starts the step', G.cutoffOn(data, g, '2027-01-20').great, 5);
+    C.applyTo(data, C.reverse(push));
+    check('undo puts the dates back', starts(), ['2027-01-13', '2027-01-27']);
+    const later = G.pushBack(data, g, 7, '2027-01-13');
+    check('a step that starts today has begun, so it stays', later.edits.map((e) => e.after.start), ['2027-02-03']);
+    check('a step that has begun cannot be removed', G.removeStep(data, G.upcoming(data, g, TODAY)[0].id, '2027-01-13'), null);
+  });
+
+  group('Weekly goals', (check) => {
+    const data = fresh(), g = count(data, { period: 'weekly', start: '2026-12-21', great: 10, good: 14 });
+    zyn(data, '2026-12-28', 5); zyn(data, '2026-12-30', 6);
+    let w = G.weekResult(data, g, '2026-12-28', TODAY);
+    check('Zyn uses the total', [w.value, w.rating, w.logged], [11, 'good', 2]);
+    check('single days get no rating', w.days.every((d) => d.rating === null), true);
+    check('the week through Tuesday', G.weekResult(data, g, '2026-12-28', TODAY, '2026-12-29').value, 5);
+    run(data, G.addVersions(data, g.id, [{ start: '2026-12-30', great: 3, good: 4 }], ''));
+    check('a midweek change waits for next week', [G.weekResult(data, g, '2026-12-28', TODAY).rating, G.cutoffOn(data, g, '2027-01-04').great], ['good', 3]);
+    check('and says when it begins', [G.effectiveStart(g, '2026-12-30'), G.effectiveStart(g, '2027-01-04')], ['2027-01-04', '2027-01-04']);
+    check('a week with nothing logged has no rating', G.weekResult(data, g, '2026-12-21', TODAY).rating, null);
+    const bed = goal(data, { metric: 'bed', period: 'weekly', start: '2026-12-21', great: 1410, good: 1440 });
+    run(data, C.setSleep(data.entries, '2026-12-29', { bed: '23:30' }));
+    run(data, C.setSleep(data.entries, '2026-12-30', { bed: '00:30' }));
+    w = G.weekResult(data, bed, '2026-12-28', TODAY);
+    check('the average of 11:30 p.m. and 12:30 a.m. is midnight', [G.METRICS.bed.format(w.value), w.rating], ['12:00 a.m.', 'good']);
+  });
+
+  group('Ending a goal', (check) => {
+    const data = fresh(), g = count(data);
+    zyn(data, '2026-12-29', 7); zyn(data, '2026-12-30', 7);
+    run(data, G.setEnd(data, g.id, '2026-12-29'));
+    const ended = data.goals.get(g.id);
+    check('its last day is still rated and later days are not', ['2026-12-29', '2026-12-30'].map((d) => G.dayResult(data, ended, d, TODAY).rating), ['good', null]);
+  });
+}

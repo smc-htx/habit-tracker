@@ -17,6 +17,7 @@
 
 <main>
   <section id="tab-today" aria-labelledby="day-title">
+    <button id="back-to-goals" class="link" hidden>‹ Back to goals</button>
     <header class="day">
       <button id="day-back" class="arrow" aria-label="Previous day">‹</button>
       <div class="day-name">
@@ -27,7 +28,7 @@
     </header>
     <button id="day-today" class="link center" hidden>Back to today</button>
 
-    <article class="card" aria-labelledby="sleep-title">
+    <article id="card-sleep" class="card" aria-labelledby="sleep-title">
       <div class="card-head">
         <h2 id="sleep-title">Sleep</h2>
         <p id="sleep-total" class="total"></p>
@@ -42,7 +43,7 @@
       <button id="sleep-switch" class="link" hidden></button>
     </article>
 
-    <article class="card" aria-labelledby="zyn-title">
+    <article id="card-zyn" class="card" aria-labelledby="zyn-title">
       <div class="card-head">
         <h2 id="zyn-title">Zyn</h2>
         <p id="zyn-total" class="total"></p>
@@ -62,10 +63,7 @@
     <p class="note">This tab arrives in step 3.</p>
   </section>
 
-  <section id="tab-goals" hidden>
-    <h1>Goals</h1>
-    <p class="note">This tab arrives in step 2.</p>
-  </section>
+  <section id="tab-goals" aria-label="Goals" hidden></section>
 </main>
 
 <div class="dock">
@@ -94,5 +92,7 @@
     <button type="button" id="tap-remove" class="link">Remove this entry</button>
   </form>
 </dialog>
+
+<dialog id="goal-dialog" aria-labelledby="goal-form-title"><form id="goal-form" novalidate></form></dialog>
 </body>
 </html>

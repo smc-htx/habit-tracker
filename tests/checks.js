@@ -1,6 +1,7 @@
 // Automatic checks, run by `npm test` and by opening tests.html. All numbers are made up.
 import * as D from '../js/dates.js';
 import * as C from '../js/changes.js';
+import { goalChecks } from './goal-checks.js';
 
 const checks = [];
 const group = (name, fn) => {
@@ -112,6 +113,8 @@ export function runChecks() {
     check('undoing every kind of change returns each earlier state exactly', ok, true);
     check('saving the same sleep again is not a change', C.setSleep(data.entries, '2026-12-30', { bed: '', wake: '' }), null);
   });
+
+  goalChecks(group);
 
   return [...checks];
 }

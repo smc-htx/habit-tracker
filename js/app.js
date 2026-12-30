@@ -1,6 +1,7 @@
 import * as D from './dates.js';
 import * as C from './changes.js';
 import { openStore } from './store.js';
+import { createGoalsView } from './goals-view.js';
 
 const $ = (id) => document.getElementById(id);
 const UNDO_LIMIT = 50;
@@ -16,7 +17,7 @@ let dialogTarget = null;
 const today = () => D.trackerDay(new Date());
 const day = () => viewed ?? today();
 const sleepDay = () => (!viewed && wokeEarly ? D.calendarDay(new Date()) : day());
-const STRENGTHS = [1.5, 4];
+const STRENGTHS = [1.5, 3];
 const zynMg = () => data.meta.get('zynStrength')?.value ?? STRENGTHS[0];
 
 function problem(message) {
@@ -80,10 +81,11 @@ function render() {
   $('day-today').hidden = live;
   renderSleep(live);
   renderZyn(live);
+  goalsView.render();
 
   const last = undoStack.at(-1);
   $('undo-bar').hidden = !last;
-  if (last) $('undo-label').textContent = last.day === day() ? last.label : `${last.label} (${D.formatDay(last.day, { month: 'short', day: 'numeric' })})`;
+  if (last) $('undo-label').textContent = !last.day || last.day === day() ? last.label : `${last.label} (${D.formatDay(last.day, { month: 'short', day: 'numeric' })})`;
 }
 
 const typingSleep = () => ['sleep-bed', 'sleep-wake'].includes(document.activeElement?.id);
@@ -237,13 +239,31 @@ $('undo').addEventListener('click', undo);
 document.querySelector('nav').addEventListener('click', (e) => {
   const tab = e.target.closest('button')?.dataset.tab;
   if (!tab) return;
+  $('back-to-goals').hidden = true;
+  if (tab === 'today') goTo(today()); // the tab always means today, so nothing lands on an old day by mistake
+  showTab(tab);
+});
+$('back-to-goals').addEventListener('click', () => { $('back-to-goals').hidden = true; showTab('goals'); });
+
+function showTab(tab) {
   for (const b of document.querySelectorAll('nav button')) {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
     $(`tab-${b.dataset.tab}`).hidden = b.dataset.tab !== tab;
   }
   scrollTo(0, 0);
-});
+  render();
+}
+
+/** From the Goals tab: open one day's entries, with a way back. */
+function openDay(d, card) {
+  goTo(d);
+  $('back-to-goals').hidden = false;
+  showTab('today');
+  $(`card-${card}`).scrollIntoView({ block: 'center' });
+}
+
+const goalsView = createGoalsView({ getData: () => data, today, change, openDay });
 
 document.addEventListener('visibilitychange', () => {
   if (!data) return;
