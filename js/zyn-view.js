@@ -60,14 +60,14 @@ export function createZynView({ getData, today, setHtml }) {
         ${fact('Usual gap', p.gap === null ? '–' : D.formatDuration(Math.round(p.gap)))}
         ${fact('Per logged day', Math.round((p.total / p.logged) * 10) / 10)}
       </div>
+      <div class="card"><h2>Day by day</h2><p class="note">Each row is a day, with the newest at the bottom.${span > 28 ? '' : ' Larger dots are 3 mg or more.'}</p>${dayChart(p)}</div>
+      <div class="card"><h2>By part of the day</h2><ul class="lines">${p.parts.map((q) =>
+        `<li><span>${q.name}<small>${plainHour(q.from)} to ${plainHour(q.to)}</small></span><span class="part"><b>${q.share}%</b><small>${many(q.count)}, ${q.mg} mg</small></span></li>`).join('')}</ul></div>
       <div class="card"><h2>By hour</h2>
         <div class="switch" role="group" aria-label="Show"><button data-do="measure" data-measure="count" aria-pressed="${measure === 'count'}">Pouches</button><button data-do="measure" data-measure="mg" aria-pressed="${measure === 'mg'}">Milligrams</button></div>
         ${hourChart(p, chosen)}
         <div class="readout">${arrow(-1, 'Hour before', '‹')}<div aria-live="polite"><b>${plainHour(chosen.hour)} to ${plainHour(chosen.hour + 1)}</b>
           <p>${chosen.count ? `${many(chosen.count)}, ${chosen.mg} mg` : 'None'}</p><small>On ${chosen.days} of ${p.logged} logged days${chosen[measure] !== peak[measure] ? '' : p.hours.filter((h) => h[measure] === peak[measure]).length > 1 ? '. Tied for your busiest hour' : '. Your busiest hour'}</small></div>${arrow(1, 'Hour after', '›')}</div></div>
-      <div class="card"><h2>By part of the day</h2><ul class="lines">${p.parts.map((q) =>
-        `<li><span>${q.name}<small>${plainHour(q.from)} to ${plainHour(q.to)}</small></span><span class="part"><b>${q.share}%</b><small>${many(q.count)}, ${q.mg} mg</small></span></li>`).join('')}</ul></div>
-      <div class="card"><h2>Day by day</h2><p class="note">Each row is a day, with the newest at the bottom.${span > 28 ? '' : ' Larger dots are 3 mg or more.'}</p>${dayChart(p)}</div>
       <p class="note">Usual times are the middle value, so one odd day barely moves them. After midnight counts toward the day before, up to 4 a.m.</p>`;
   }
 
