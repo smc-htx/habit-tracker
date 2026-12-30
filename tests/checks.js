@@ -78,19 +78,31 @@ export function runChecks() {
     check('editing a time keeps it on the same day', s.taps.map((t) => [t.clock, t.mg]), [['01:10', 6], ['02:00', 6]]);
   });
 
+  group('A night across two pages', (check) => {
+    const data = fresh();
+    run(data, C.setSleep(data.entries, '2026-12-31', { bed: '22:30' }, '2026-12-30'));
+    run(data, C.setSleep(data.entries, '2026-12-30', { wake: '06:00' }));
+    const hours = (day) => { const n = data.entries.get(C.sleepId(day)); return D.sleepMinutes(day, n?.bed, n?.wake); };
+    check("tonight's bedtime does not affect this morning's hours", hours('2026-12-30'), null);
+    run(data, C.setSleep(data.entries, '2026-12-31', { wake: '06:30' }));
+    check("the next morning's wake time completes the night", hours('2026-12-31'), 480);
+    run(data, C.setSleep(data.entries, '2026-12-31', { bed: '' }, '2026-12-30'));
+    check('clearing the bedtime keeps the wake time', data.entries.get(C.sleepId('2026-12-31')).wake, '06:30');
+  });
+
   group('Undo', (check) => {
     const data = fresh();
     const steps = [];
     const states = [snapshot(data)];
     const go = (change) => { steps.push(run(data, change)); states.push(snapshot(data)); };
-    go(C.setSleep(data.entries, '2026-12-30', '23:15', '06:45'));
-    go(C.setSleep(data.entries, '2026-12-30', '00:45', '07:00'));
+    go(C.setSleep(data.entries, '2026-12-30', { bed: '23:15', wake: '06:45' }));
+    go(C.setSleep(data.entries, '2026-12-30', { bed: '00:45', wake: '07:00' }));
     go(C.setNone(data.entries, 'zyn', '2026-12-30', true));
     go(C.addZynAt(data.entries, '2026-12-30', '10:00', 6));
     const id = C.tapsFor(data.entries, 'zyn', '2026-12-30')[0].id;
     go(C.editZyn(data.entries, id, '11:00', 3));
     go(C.removeZyn(data.entries, id));
-    go(C.setSleep(data.entries, '2026-12-30', '', ''));
+    go(C.setSleep(data.entries, '2026-12-30', { bed: '', wake: '' }));
     let ok = true;
     while (steps.length) {
       states.pop();
@@ -98,7 +110,7 @@ export function runChecks() {
       ok &&= JSON.stringify(snapshot(data)) === JSON.stringify(states.at(-1));
     }
     check('undoing every kind of change returns each earlier state exactly', ok, true);
-    check('saving the same sleep again is not a change', C.setSleep(data.entries, '2026-12-30', '', ''), null);
+    check('saving the same sleep again is not a change', C.setSleep(data.entries, '2026-12-30', { bed: '', wake: '' }), null);
   });
 
   return [...checks];

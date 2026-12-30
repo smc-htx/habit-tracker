@@ -8,15 +8,16 @@ const UNDO_LIMIT = 50;
 let store;
 let data;
 let viewed = null;        // null follows the live "today"; otherwise a past day
-let sleepOnTracker = false; // between midnight and 4 a.m., show the earlier morning's sleep instead
+let wokeEarly = false;    // up before 4 a.m.: show the new calendar day's sleep
 let undoStack = [];
 let queue = Promise.resolve();
 let dialogTarget = null;
 
 const today = () => D.trackerDay(new Date());
 const day = () => viewed ?? today();
-const sleepDay = () => (viewed || sleepOnTracker ? day() : D.calendarDay(new Date()));
-const zynMg = () => data.meta.get('zynMg')?.value ?? 3;
+const sleepDay = () => (!viewed && wokeEarly ? D.calendarDay(new Date()) : day());
+const STRENGTHS = [1.5, 4];
+const zynMg = () => data.meta.get('zynStrength')?.value ?? STRENGTHS[0];
 
 function problem(message) {
   $('problem').textContent = message;
@@ -87,32 +88,36 @@ function render() {
 
 const typingSleep = () => ['sleep-bed', 'sleep-wake'].includes(document.activeElement?.id);
 
+const night = (wakeDay) => data.entries.get(C.sleepId(wakeDay));
+
 /** Fill the time boxes from saved data. Never called while someone is typing in them. */
 function showSavedSleep() {
-  const saved = data.entries.get(C.sleepId(sleepDay()));
-  $('sleep-bed').value = saved?.bed ?? '';
-  $('sleep-wake').value = saved?.wake ?? '';
-  $('sleep-bed').dataset.day = sleepDay();
+  const d = sleepDay();
+  $('sleep-wake').value = night(d)?.wake ?? '';
+  $('sleep-bed').value = night(D.addDays(d, 1))?.bed ?? ''; // tonight's bedtime belongs to tomorrow's wake-up
+  $('sleep-bed').dataset.day = d;
 }
 
 function renderSleep(live) {
   if (!typingSleep() && $('sleep-bed').dataset.day !== sleepDay()) showSavedSleep();
   const shown = $('sleep-bed').dataset.day;
-  const bed = $('sleep-bed').value, wake = $('sleep-wake').value;
+  const bed = night(shown)?.bed, wake = $('sleep-wake').value;
   const minutes = D.sleepMinutes(shown, bed, wake);
   total($('sleep-total'), minutes === null ? null : D.formatDuration(minutes));
-  $('sleep-note').textContent =
-    bed && wake && minutes === null ? 'The wake time is not after the bedtime. Check a.m. and p.m.'
-    : bed && !wake ? 'Add the time you woke up to see your hours.'
-    : wake && !bed ? 'Add your bedtime to see your hours.'
-    : '';
+  $('sleep-note').textContent = bed && wake && minutes === null
+    ? 'The wake time is not after the bedtime. Check a.m. and p.m.' : '';
 
   const calendar = D.calendarDay(new Date());
   const early = live && calendar !== today();
-  $('sleep-date').hidden = !early;
+  const when = live && !early ? 'Last night' : 'The night before';
+  $('sleep-last').textContent = bed ? `${when}: bedtime ${D.formatClock(bed)} · Edit`
+    : when === 'Last night' ? "Add last night's bedtime" : 'Add the bedtime from the night before';
+  $('sleep-bed-label').textContent = live && !wokeEarly ? 'Bedtime tonight' : 'Bedtime that night';
+
+  $('sleep-date').hidden = !(early && wokeEarly);
   $('sleep-date').textContent = `For waking up on ${D.formatDay(shown)}`;
   $('sleep-switch').hidden = !early;
-  $('sleep-switch').textContent = `Show ${D.formatDay(sleepOnTracker ? calendar : today())} instead`;
+  $('sleep-switch').textContent = wokeEarly ? `Back to ${D.formatDay(today())}` : 'Already up for the day? Log it here';
 }
 
 function renderZyn(live) {
@@ -123,7 +128,7 @@ function renderZyn(live) {
   $('zyn-since').textContent = last ? `Last one: ${since(Date.now() - last.at)}` : '';
 
   const mg = zynMg();
-  const strengths = [...new Set([3, 6, mg])].sort((a, b) => a - b);
+  const strengths = [...new Set([...STRENGTHS, mg])].sort((a, b) => a - b);
   setHtml($('zyn-strengths'), strengths.map((v) => `<button data-mg="${v}" aria-pressed="${v === mg}">${v} mg</button>`).join('')
     + '<button data-mg="other">Other</button>');
 
@@ -142,17 +147,19 @@ const since = (ms) => { const text = D.formatSince(ms); return text === 'just no
 // ---------- sleep ----------
 
 function commitSleep() {
-  const shown = $('sleep-bed').dataset.day;
-  if (!shown) return;
-  const bed = $('sleep-bed').value, wake = $('sleep-wake').value;
-  change(() => C.setSleep(data.entries, shown, bed, wake));
+  const d = $('sleep-bed').dataset.day;
+  if (!d) return;
+  const wake = $('sleep-wake').value, bed = $('sleep-bed').value;
+  change(() => C.setSleep(data.entries, d, { wake }));
+  change(() => C.setSleep(data.entries, D.addDays(d, 1), { bed }, d));
 }
 for (const id of ['sleep-bed', 'sleep-wake']) {
   // The phone's time wheel reports every movement, so hours update live and the entry saves once, on leaving the box.
   $(id).addEventListener('input', () => renderSleep(day() === today()));
   $(id).addEventListener('blur', commitSleep);
 }
-$('sleep-switch').addEventListener('click', () => { sleepOnTracker = !sleepOnTracker; render(); });
+$('sleep-last').addEventListener('click', () => openDialog({ kind: 'bed', day: $('sleep-bed').dataset.day }));
+$('sleep-switch').addEventListener('click', () => { wokeEarly = !wokeEarly; render(); });
 
 // ---------- Zyn ----------
 
@@ -167,7 +174,7 @@ $('zyn-none').addEventListener('click', () => {
 $('zyn-strengths').addEventListener('click', (e) => {
   const mg = e.target.closest('button')?.dataset.mg;
   if (mg === 'other') openDialog({ kind: 'strength' });
-  else if (mg) saveSetting('zynMg', Number(mg));
+  else if (mg) saveSetting('zynStrength', Number(mg));
 });
 $('zyn-list').addEventListener('click', (e) => {
   const id = e.target.closest('button')?.dataset.id;
@@ -176,15 +183,18 @@ $('zyn-list').addEventListener('click', (e) => {
 
 function openDialog(target) {
   dialogTarget = target;
-  const tap = target.kind === 'edit' ? data.entries.get(target.id) : null;
-  $('tap-title').textContent = { add: 'Add a Zyn', edit: 'Edit this Zyn', strength: 'Zyn strength' }[target.kind];
+  const tap = target.kind === 'edit' ? data.entries.get(target.id)
+    : target.kind === 'bed' ? { clock: night(target.day)?.bed } : null;
+  $('tap-title').textContent = { add: 'Add a Zyn', edit: 'Edit this Zyn', strength: 'Zyn strength', bed: 'Bedtime the night before' }[target.kind];
   $('tap-time-row').hidden = target.kind === 'strength';
+  $('tap-mg-row').hidden = target.kind === 'bed';
   $('tap-time').value = tap?.clock ?? '';
   $('tap-mg').value = tap?.mg ?? (target.kind === 'strength' ? '' : zynMg());
   $('tap-note').textContent = target.kind === 'strength' ? 'This becomes the strength for each +1.'
+    : target.kind === 'bed' ? `The night before you woke up on ${D.formatDay(target.day)}.`
     : `Counts toward ${D.formatDay(target.day)}. Times before 4 a.m. mean late that night.`;
   $('tap-error').textContent = '';
-  $('tap-remove').hidden = target.kind !== 'edit';
+  $('tap-remove').hidden = !tap?.clock;
   $('tap-dialog').showModal();
 }
 
@@ -195,27 +205,28 @@ $('tap-form').addEventListener('submit', (e) => {
   const clock = $('tap-time').value;
   const error =
     kind !== 'strength' && !clock ? 'Choose a time.'
-    : kind !== 'strength' && D.trackerMoment(d, clock) > new Date() ? 'That time has not happened yet.'
-    : !(mg > 0 && mg <= 100) ? 'Enter a strength between 0 and 100 mg, such as 6.'
+    : kind !== 'strength' && (kind === 'bed' ? D.bedMoment(d, clock) : D.trackerMoment(d, clock)) > new Date() ? 'That time has not happened yet.'
+    : kind !== 'bed' && !(mg > 0 && mg <= 100) ? 'Enter a strength between 0 and 100 mg, such as 6.'
     : '';
   $('tap-error').textContent = error;
   if (error) return;
   $('tap-dialog').close();
-  if (kind === 'strength') saveSetting('zynMg', mg);
+  if (kind === 'bed') change(() => C.setSleep(data.entries, d, { bed: clock }));
+  else if (kind === 'strength') saveSetting('zynStrength', mg);
   else change(() => (kind === 'add' ? C.addZynAt(data.entries, d, clock, mg) : C.editZyn(data.entries, id, clock, mg)));
 });
 $('tap-cancel').addEventListener('click', () => $('tap-dialog').close());
 $('tap-remove').addEventListener('click', () => {
-  const { id } = dialogTarget;
+  const { kind, id, day: d } = dialogTarget;
   $('tap-dialog').close();
-  change(() => C.removeZyn(data.entries, id));
+  change(() => (kind === 'bed' ? C.setSleep(data.entries, d, { bed: '' }) : C.removeZyn(data.entries, id)));
 });
 
 // ---------- moving around ----------
 
 function goTo(next) {
   viewed = next >= today() ? null : next;
-  sleepOnTracker = false;
+  wokeEarly = false;
   render();
 }
 $('day-back').addEventListener('click', () => goTo(D.addDays(day(), -1)));

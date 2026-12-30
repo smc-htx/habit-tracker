@@ -34,10 +34,11 @@
       </div>
       <p id="sleep-date" class="note" hidden></p>
       <div class="pair">
-        <label>Bedtime <input type="time" id="sleep-bed"></label>
         <label>Woke up <input type="time" id="sleep-wake"></label>
+        <label><span id="sleep-bed-label">Bedtime tonight</span> <input type="time" id="sleep-bed"></label>
       </div>
       <p id="sleep-note" class="note" aria-live="polite"></p>
+      <button id="sleep-last" class="link"></button>
       <button id="sleep-switch" class="link" hidden></button>
     </article>
 
@@ -83,7 +84,7 @@
   <form id="tap-form" novalidate>
     <h2 id="tap-title"></h2>
     <label id="tap-time-row">Time <input type="time" id="tap-time"></label>
-    <label>Strength in mg <input type="text" id="tap-mg" inputmode="decimal" autocomplete="off"></label>
+    <label id="tap-mg-row">Strength in mg <input type="text" id="tap-mg" inputmode="decimal" autocomplete="off"></label>
     <p id="tap-note" class="note"></p>
     <p id="tap-error" class="error" role="alert"></p>
     <div class="actions">

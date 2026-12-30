@@ -37,12 +37,18 @@ export function daySummary(entries, type, day) {
   };
 }
 
-export function setSleep(entries, day, bed, wake) {
+/**
+ * One night's record, filed under the day you wake up. Sets only the times given in `times`.
+ * `shownOn` is the page the time was entered on: a bedtime is entered on the evening before.
+ */
+export function setSleep(entries, day, times, shownOn = day) {
+  const saved = entries.get(sleepId(day));
+  const { bed, wake } = { bed: saved?.bed, wake: saved?.wake, ...times };
   const id = sleepId(day);
   const after = bed || wake ? { id, type: 'sleep', day, bed: bed || null, wake: wake || null } : null;
-  const before = entries.get(id) ?? null;
-  if ((before?.bed ?? null) === (after?.bed ?? null) && (before?.wake ?? null) === (after?.wake ?? null)) return null;
-  return { label: after ? 'Sleep saved' : 'Sleep cleared', day, edits: [edit(entries, id, after)] };
+  if ((saved?.bed ?? null) === (after?.bed ?? null) && (saved?.wake ?? null) === (after?.wake ?? null)) return null;
+  const what = 'wake' in times ? 'Wake time' : 'Bedtime';
+  return { label: `${what} ${times.wake || times.bed ? 'saved' : 'cleared'}`, day: shownOn, edits: [edit(entries, id, after)] };
 }
 
 function addTap(entries, tap) {
