@@ -4,6 +4,7 @@ import { openStore } from './store.js';
 import { createGoalsView } from './goals-view.js';
 import { createWeightView } from './weight-view.js';
 import { createLogView } from './log-view.js';
+import { createZynView } from './zyn-view.js';
 import { createBackupView } from './backup-view.js';
 import { startUpdates } from './updates.js';
 
@@ -92,6 +93,7 @@ function render() {
   logView.render(live);
   weightView.render();
   goalsView.render();
+  zynView.render();
 
   const last = undoStack.at(-1);
   $('undo-bar').hidden = !last;
@@ -315,6 +317,7 @@ function openDay(d, card) {
 
 const logView = createLogView({ getData: () => data, day, today, change, total, setHtml });
 const weightView = createWeightView({ getData: () => data, change });
+const zynView = createZynView({ getData: () => data, today, setHtml });
 const goalsView = createGoalsView({ getData: () => data, today, change, openDay });
 
 /** Saves anything still being typed, and waits for every save to finish. */

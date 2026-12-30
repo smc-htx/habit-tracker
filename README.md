@@ -8,6 +8,7 @@ A small daily tracker that runs entirely in the phone's browser. There is no acc
 - `js/changes.js`: what each tap changes, and how undo reverses it
 - `js/goals.js`: goals, cutoffs, ratings and scheduled steps
 - `js/log-view.js`: the Steps, Workout and Reading cards
+- `js/patterns.js`, `js/zyn-view.js`: the Zyn tab, by time of day
 - `js/weight-view.js`: the Weight tab
 - `js/goals-view.js`: the Goals tab
 - `js/store.js`: saving on the device (IndexedDB)
