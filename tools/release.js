@@ -7,7 +7,7 @@ const read = (file) => readFileSync(new URL(file, root));
 
 export function stamped() {
   const list = (folder) => readdirSync(new URL(folder, root)).sort().map((f) => folder + f);
-  const files = ['index.html', 'styles.css', 'manifest.webmanifest', ...list('icons/'), ...list('js/')];
+  const files = ['index.html', 'styles.css', 'manifest.webmanifest', ...list('fonts/').filter((f) => f.endsWith('.woff2')), ...list('icons/'), ...list('js/')];
   const old = read('sw.js').toString();
   const rules = old.replace(/^const VERSION = .*$/m, '').replace(/^const FILES = .*$/m, '');
   const hash = createHash('sha256').update(rules);
