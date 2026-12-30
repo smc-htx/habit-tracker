@@ -8,10 +8,10 @@ export function goalChecks(group) {
   const run = (data, change) => { C.applyTo(data, change); return change; };
   const zyn = (data, day, count) => {
     if (!count) run(data, C.setNone(data.entries, 'zyn', day, true));
-    for (let i = 0; i < count; i++) run(data, C.addZynAt(data.entries, day, `${10 + i}:00`, 3));
+    for (let i = 0; i < count; i++) run(data, C.addZynAt(data.entries, day, `${10 + i}:00`, 1));
   };
   const goal = (data, options) => { const c = run(data, G.addGoal(data, options)); return data.goals.get(c.edits[0].id); };
-  const count = (data, more = {}) => goal(data, { metric: 'zynCount', period: 'daily', start: '2026-12-21', great: 6, good: 8, ...more });
+  const count = (data, more = {}) => goal(data, { metric: 'zynMg', period: 'daily', start: '2026-12-21', great: 6, good: 8, ...more });
 
   group('Ratings', (check) => {
     const lower = { great: 6, good: 8 }, higher = { great: 480, good: 420 };
@@ -21,8 +21,8 @@ export function goalChecks(group) {
     check('bedtimes: 10:30 p.m., 11:15 p.m., 12:45 a.m.', ['22:30', '23:15', '00:45'].map((t) => G.rate('earlier', G.bedMinutes(t), bed)), ['great', 'good', 'bad']);
     const late = { great: G.bedMinutes('23:45'), good: G.bedMinutes('00:30') };
     check('cutoffs that cross midnight', ['23:50', '00:30', '00:31'].map((t) => G.rate('earlier', G.bedMinutes(t), late)), ['good', 'good', 'bad']);
-    check('cutoffs in the wrong order are refused', [G.cutoffProblem('zynCount', 8, 6), G.cutoffProblem('hours', 420, 480), G.cutoffProblem('bed', late.good, late.great)].every(Boolean), true);
-    check('Great and Good may be equal', G.cutoffProblem('zynCount', 0, 0), '');
+    check('cutoffs in the wrong order are refused', [G.cutoffProblem('zynMg', 8, 6), G.cutoffProblem('hours', 420, 480), G.cutoffProblem('bed', late.good, late.great)].every(Boolean), true);
+    check('Great and Good may be equal', G.cutoffProblem('zynMg', 0, 0), '');
   });
 
   group('Missing days', (check) => {
@@ -96,6 +96,27 @@ export function goalChecks(group) {
     run(data, C.setSleep(data.entries, '2026-12-30', { bed: '00:30' }));
     w = G.weekResult(data, bed, '2026-12-28', TODAY);
     check('the average of 11:30 p.m. and 12:30 a.m. is midnight', [G.METRICS.bed.format(w.value), w.rating], ['12:00 a.m.', 'good']);
+  });
+
+  group('Prayer', (check) => {
+    const data = fresh();
+    const g = goal(data, { metric: 'prayer', period: 'daily', start: '2026-12-21', great: 3, good: 2 });
+    const answer = (day, answers) => run(data, C.setPrayers(data.entries, day, answers, ''));
+    const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };
+    check('nothing answered is not logged', at('2026-12-28'), [null, null]);
+    answer('2026-12-28', { morning: false, evening: false, examen: false });
+    check('three times No is a real zero', at('2026-12-28'), [0, 'bad']);
+    answer('2026-12-29', { morning: true }); answer('2026-12-29', { examen: true });
+    check('two Yes and one unanswered is 2 of 3', at('2026-12-29'), [2, 'good']);
+    answer('2026-12-29', { morning: null }); answer('2026-12-29', { examen: null });
+    check('clearing every answer makes the day not logged again', at('2026-12-29'), [null, null]);
+    check('a goal above 3 a day is refused, but not above 3 a week', [G.cutoffProblem('prayer', 4, 3) !== '', G.cutoffProblem('prayer', 18, 14, 'weekly')], [true, '']);
+  });
+
+  group('No longer offered', (check) => {
+    const data = fresh();
+    data.goals.set('old', { id: 'old', metric: 'zynCount', period: 'daily', end: null });
+    check('an old Zyn count goal is kept but not shown', [data.goals.size, G.sortedGoals(data).length], [1, 0]);
   });
 
   group('Ending a goal', (check) => {

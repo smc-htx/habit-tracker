@@ -4,7 +4,7 @@
 //   cutoff  { id, goal, start, great, good, seq }   one per version; a change adds a new one
 
 import * as D from './dates.js';
-import { sleepId, daySummary } from './changes.js';
+import { sleepId, daySummary, prayerId, PRAYERS } from './changes.js';
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -37,10 +37,12 @@ export const METRICS = {
   hours: { name: 'Hours slept', card: 'sleep', input: 'hours', better: 'higher', week: 'average',
     format: D.formatDuration, toInput: (v) => String(Math.round((v / 60) * 100) / 100), parse: (t) => Math.round(Number(t) * 60),
     value: (e, day) => { const n = night(e, day); return n ? D.sleepMinutes(day, n.bed, n.wake) : null; } },
-  zynCount: { name: 'Zyn count', card: 'zyn', input: 'number', better: 'lower', week: 'total',
-    format: (v) => String(round1(v)), toInput: String, parse: Number, value: zyn('count') },
-  zynMg: { name: 'Zyn total mg', card: 'zyn', input: 'number', better: 'lower', week: 'total',
+  zynMg: { name: 'Zyn mg', card: 'zyn', input: 'number', better: 'lower', week: 'total',
     format: (v) => `${round1(v)} mg`, toInput: String, parse: Number, value: zyn('mg') },
+  prayer: { name: 'Prayers', card: 'prayer', input: 'number', better: 'higher', week: 'total', most: 3,
+    format: (v) => String(round1(v)), toInput: String, parse: Number,
+    // Once one prayer is answered, any left unanswered count as not done.
+    value: (e, day) => { const p = e.get(prayerId(day)); return p ? Object.keys(PRAYERS).filter((k) => p[k]).length : null; } },
 };
 export const METRIC_ORDER = Object.keys(METRICS);
 
@@ -77,7 +79,8 @@ export function effectiveStart(goal, start) {
 export const upcoming = (data, goal, today) => versions(data.cutoffs, goal.id).filter((c) => c.start > today);
 
 export function sortedGoals(data) {
-  return [...data.goals.values()].sort((a, b) =>
+  // Goals for something no longer offered stay saved but are not shown.
+  return [...data.goals.values()].filter((g) => METRICS[g.metric]).sort((a, b) =>
     METRIC_ORDER.indexOf(a.metric) - METRIC_ORDER.indexOf(b.metric) || a.period.localeCompare(b.period) || (a.id < b.id ? -1 : 1));
 }
 
@@ -123,11 +126,13 @@ const cutoffEdit = (goal, start, great, good, seq) => {
 };
 
 /** Why these cutoffs cannot be used, or '' when they can. */
-export function cutoffProblem(metricKey, great, good) {
-  const { better, input } = METRICS[metricKey];
+export function cutoffProblem(metricKey, great, good, period = 'daily') {
+  const { better, input, most } = METRICS[metricKey];
+  const limit = most && most * (period === 'weekly' ? 7 : 1);
   if (![great, good].every(Number.isFinite)) return 'Fill in both Great and Good.';
   if (great < 0 || good < 0) return 'Cutoffs cannot be below zero.';
   if (input === 'hours' && Math.max(great, good) > 1440) return 'Enter hours between 0 and 24.';
+  if (limit && Math.max(great, good) > limit) return `The most you can log ${period === 'weekly' ? 'in a week' : 'in a day'} is ${limit}.`;
   if (better === 'higher' ? great < good : great > good) {
     return { higher: 'Great should be the same as Good or higher.', lower: 'Great should be the same as Good or lower.', earlier: 'Great should be the same as Good or earlier.' }[better];
   }

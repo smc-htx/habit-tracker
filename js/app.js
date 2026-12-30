@@ -81,6 +81,7 @@ function render() {
   $('day-today').hidden = live;
   renderSleep(live);
   renderZyn(live);
+  renderPrayer(live);
   goalsView.render();
 
   const last = undoStack.at(-1);
@@ -143,6 +144,17 @@ function renderZyn(live) {
     <small>${t.mg} mg · Edit</small></button></li>`).join(''));
 }
 
+function renderPrayer(live) {
+  const saved = data.entries.get(C.prayerId(day()));
+  const keys = Object.keys(C.PRAYERS);
+  total($('prayer-total'), saved ? `${keys.filter((k) => saved[k]).length} of ${keys.length}` : null);
+  setHtml($('prayer-list'), keys.map((k) => `<div class="ask" role="group" aria-label="${C.PRAYERS[k]}"><span>${C.PRAYERS[k]}</span><span class="yes-no">
+    <button data-prayer="${k}" data-answer="yes" aria-pressed="${saved?.[k] === true}">Yes</button>
+    <button data-prayer="${k}" data-answer="no" aria-pressed="${saved?.[k] === false}">No</button></span></div>`).join(''));
+  $('prayer-none').textContent = live ? 'None today' : 'None this day';
+  $('prayer-none').hidden = Boolean(saved);
+}
+
 const round = (n) => Math.round(n * 10) / 10;
 const since = (ms) => { const text = D.formatSince(ms); return text === 'just now' ? text : `${text} ago`; };
 
@@ -182,6 +194,24 @@ $('zyn-list').addEventListener('click', (e) => {
   const id = e.target.closest('button')?.dataset.id;
   if (id) openDialog({ kind: 'edit', id, day: data.entries.get(id).day });
 });
+
+// ---------- prayer ----------
+
+$('prayer-list').addEventListener('click', (e) => {
+  const { prayer, answer } = e.target.closest('button')?.dataset ?? {};
+  if (!prayer) return;
+  const d = day(), yes = answer === 'yes';
+  change(() => {
+    const again = data.entries.get(C.prayerId(d))?.[prayer] === yes; // tapping the same answer clears it
+    return C.setPrayers(data.entries, d, { [prayer]: again ? null : yes }, `${C.PRAYERS[prayer]}: ${again ? 'cleared' : answer}`);
+  });
+});
+$('prayer-none').addEventListener('click', () => {
+  const d = day();
+  change(() => C.setPrayers(data.entries, d, { morning: false, evening: false, examen: false }, 'Prayer: none'));
+});
+
+// ---------- entry form ----------
 
 function openDialog(target) {
   dialogTarget = target;

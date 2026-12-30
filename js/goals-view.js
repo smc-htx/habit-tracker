@@ -184,7 +184,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
 
   const field = (label, id, attrs) => `<label>${label} <input id="${id}" autocomplete="off" ${attrs}></label>`;
   function valueField(metric, label, id, value) {
-    const unit = { hours: ', in hours (7.5 is 7 h 30 min)', number: metric === G.METRICS.zynMg ? ', in mg' : '', time: '' }[metric.input];
+    const unit = { hours: ', in hours (7.5 is 7 h 30 min)', number: metric === G.METRICS.zynMg ? ', in mg' : metric === G.METRICS.prayer ? ', prayers done' : '', time: '' }[metric.input];
     const v = value === undefined ? '' : `value="${metric.toInput(value)}"`;
     return field(`${label}${unit}`, id, metric.input === 'time' ? `type="time" ${v}` : `type="text" inputmode="decimal" ${v}`);
   }
@@ -221,7 +221,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
       const metric = $('goal-metric').value, period = $('goal-period').value, start = $('goal-start').value;
       if (taken.has(`${metric}:${period}`)) return `You already have a ${period} goal for this. Open it to change it.`;
       const great = readValue(G.METRICS[metric], 'goal-great'), good = readValue(G.METRICS[metric], 'goal-good');
-      const wrong = G.cutoffProblem(metric, great, good) || (start ? '' : 'Choose a start date.');
+      const wrong = G.cutoffProblem(metric, great, good, period) || (start ? '' : 'Choose a start date.');
       if (!wrong) change(() => G.addGoal(getData(), { metric, period, start, great, good }));
       return wrong;
     }, () => {
@@ -247,7 +247,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
       ${goal.period === 'weekly' ? '<p class="note">Weekly goals change on a Monday. Any other date waits for the next one.</p>' : ''}
       ${steps ? `<p class="note">Your ${steps === 1 ? 'scheduled step stays' : `${steps} scheduled steps stay`} as planned.</p>` : ''}`, 'Save', () => {
       const great = readValue(m, 'goal-great'), good = readValue(m, 'goal-good'), start = $('goal-start').value;
-      const wrong = G.cutoffProblem(goal.metric, great, good) || (!start ? 'Choose a start date.' : start < today() ? 'Changes start today or later, so past ratings stay as they were.' : '');
+      const wrong = G.cutoffProblem(goal.metric, great, good, goal.period) || (!start ? 'Choose a start date.' : start < today() ? 'Changes start today or later, so past ratings stay as they were.' : '');
       if (!wrong) change(() => G.addVersions(getData(), goal.id, [{ start, great, good }], 'Cutoffs changed'));
       return wrong;
     });
@@ -281,7 +281,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
       const seen = new Set(existing.filter((c) => c.start > today()).map((c) => c.start));
       for (const [i, s] of steps.entries()) {
         const wrong = !s.start ? 'Choose a date.' : s.start <= today() ? 'Choose a date after today.'
-          : seen.has(s.start) ? 'There is already a step on that date.' : G.cutoffProblem(goal.metric, s.great, s.good);
+          : seen.has(s.start) ? 'There is already a step on that date.' : G.cutoffProblem(goal.metric, s.great, s.good, goal.period);
         if (wrong) return `Step ${i + 1}: ${wrong}`;
         seen.add(s.start);
       }

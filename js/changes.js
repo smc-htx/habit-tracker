@@ -78,6 +78,22 @@ export function removeZyn(entries, id) {
   return old ? { label: 'Zyn removed', day: old.day, edits: [edit(entries, id, null)] } : null;
 }
 
+export const PRAYERS = { morning: 'Morning prayer', evening: 'Evening prayer', examen: 'Examination of conscience' };
+export const prayerId = (day) => `prayer:${day}`;
+
+/** Answers are true, false, or missing when unanswered. `answers` holds only the ones being changed. */
+export function setPrayers(entries, day, answers, label) {
+  const id = prayerId(day);
+  const saved = entries.get(id);
+  const after = { id, type: 'prayer', day };
+  for (const key of Object.keys(PRAYERS)) {
+    const answer = key in answers ? answers[key] : saved?.[key];
+    if (typeof answer === 'boolean') after[key] = answer;
+  }
+  const answered = Object.keys(PRAYERS).some((key) => key in after);
+  return { label, day, edits: [edit(entries, id, answered ? after : null)] };
+}
+
 export function setNone(entries, type, day, on) {
   const id = noneId(type, day);
   if (on === entries.has(id) || (on && tapsFor(entries, type, day).length)) return null;
