@@ -1,6 +1,6 @@
 // Turns everything saved into one backup file, and checks a file carefully before it replaces anything.
 import { METRICS, cutoffProblem } from './goals.js';
-import { PRAYERS, EFFORTS, FORMATS } from './changes.js';
+import { CHECKS, EFFORTS, FORMATS } from './changes.js';
 
 export const STORES = ['entries', 'books', 'goals', 'cutoffs', 'meta'];
 const APP = 'habit-tracker', FORMAT = 1;
@@ -22,6 +22,7 @@ export function writeGoals(data, now = new Date()) {
 // ---------- checking a file ----------
 
 const text = (max) => (v) => typeof v === 'string' && v.trim() !== '' && v.length <= max;
+const words = (v) => typeof v === 'string' && v.length <= 5000;
 const id = (v) => typeof v === 'string' && /^[\w:.-]{1,80}$/.test(v);
 const day = (v) => {
   if (typeof v !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(v)) return false;
@@ -41,7 +42,8 @@ const ENTRIES = {
   sleep: { fields: { bed: orNull(clock), wake: orNull(clock) }, also: keyed('sleep') },
   zyn: { fields: { at: number, clock, mg: maybe(number) } },
   alcohol: { fields: { at: number, clock } },
-  prayer: { fields: Object.fromEntries(Object.keys(PRAYERS).map((k) => [k, maybe(yes)])), also: keyed('prayer') },
+  ...Object.fromEntries(Object.entries(CHECKS).map(([type, names]) =>
+    [type, { fields: Object.fromEntries(Object.keys(names).map((k) => [k, maybe(yes)])), also: keyed(type) }])),
   steps: { fields: { steps: number }, also: keyed('steps') },
   weight: { fields: { pounds: number }, also: keyed('weight') },
   exercise: { fields: { at: number, kind: text(5000), minutes: number, effort: maybe(one(...Object.keys(EFFORTS))) } },
@@ -49,12 +51,17 @@ const ENTRIES = {
   none: { fields: { of: one('zyn', 'alcohol', 'exercise', 'reading') }, also: (r) => r.id === `none:${r.of}:${r.day}` },
 };
 const metric = (v) => typeof v === 'string' && (Object.hasOwn(METRICS, v) || v === 'zynCount');
+const SETTINGS = {
+  zynStrength: { id, value: number },
+  currentBook: { id, value: id },
+  supplementList: { id, morning: words, evening: words },
+};
 const SHAPES = {
   entries: (r) => Object.hasOwn(ENTRIES, r.type) && { fields: { id, type: text(20), day, ...ENTRIES[r.type].fields }, also: ENTRIES[r.type].also },
   books: () => ({ fields: { id, title: text(5000), finished: orNull(day) } }),
   goals: () => ({ fields: { id, metric, period: one('daily', 'weekly'), end: orNull(day) } }),
   cutoffs: () => ({ fields: { id, goal: id, start: day, great: limit, good: limit, better: maybe(one('lower', 'higher', 'range')), seq: number } }),
-  meta: (r) => (r.id === 'zynStrength' ? { fields: { id, value: number } } : r.id === 'currentBook' && { fields: { id, value: id } }),
+  meta: (r) => Object.hasOwn(SETTINGS, r.id) && { fields: SETTINGS[r.id] },
 };
 
 const damaged = () => new Error('This backup file looks damaged, so nothing was changed. Try another backup.');

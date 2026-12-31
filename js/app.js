@@ -3,7 +3,7 @@ import * as C from './changes.js';
 import { openStore } from './store.js';
 import { createGoalsView } from './goals-view.js';
 import { createWeightView } from './weight-view.js';
-import { createLogView } from './log-view.js';
+import { createLogView, esc } from './log-view.js';
 import { createZynView } from './zyn-view.js';
 import { createBackupView } from './backup-view.js';
 import { startUpdates } from './updates.js';
@@ -89,7 +89,7 @@ function render() {
   renderTaps('zyn', live);
   renderStrengths();
   renderTaps('alcohol', live);
-  renderPrayer(live);
+  for (const type of Object.keys(C.CHECKS)) renderChecks(type, live);
   logView.render(live);
   weightView.render();
   goalsView.render();
@@ -159,15 +159,18 @@ function renderStrengths() {
     + '<button data-mg="other">Other</button>');
 }
 
-function renderPrayer(live) {
-  const saved = data.entries.get(C.prayerId(day()));
-  const keys = Object.keys(C.PRAYERS);
-  total($('prayer-total'), saved ? `${keys.filter((k) => saved[k]).length} of ${keys.length}` : null);
-  setHtml($('prayer-list'), keys.map((k) => `<div class="ask" role="group" aria-label="${C.PRAYERS[k]}"><span>${C.PRAYERS[k]}</span><span class="yes-no">
-    <button data-prayer="${k}" data-answer="yes" aria-pressed="${saved?.[k] === true}">Yes</button>
-    <button data-prayer="${k}" data-answer="no" aria-pressed="${saved?.[k] === false}">No</button></span></div>`).join(''));
-  $('prayer-none').textContent = live ? 'None today' : 'None this day';
-  $('prayer-none').hidden = Boolean(saved);
+/** A card of Yes and No questions: Prayer or Supplements. */
+function renderChecks(type, live) {
+  const saved = data.entries.get(C.checkId(type, day()));
+  const names = C.CHECKS[type], keys = Object.keys(names);
+  const list = type === 'supplements' ? data.meta.get('supplementList') : null;
+  total($(`${type}-total`), saved ? `${keys.filter((k) => saved[k]).length} of ${keys.length}` : null);
+  setHtml($(`${type}-list`), keys.map((k) => `<div class="ask" role="group" aria-label="${names[k]}"><span>${names[k]}${list?.[k] ? `<small>${esc(list[k])}</small>` : ''}</span><span class="yes-no">
+    <button data-key="${k}" data-answer="yes" aria-pressed="${saved?.[k] === true}">Yes</button>
+    <button data-key="${k}" data-answer="no" aria-pressed="${saved?.[k] === false}">No</button></span></div>`).join(''));
+  $(`${type}-none`).textContent = live ? 'None today' : 'None this day';
+  $(`${type}-none`).hidden = Boolean(saved);
+  if (type === 'supplements') $('supplements-edit').textContent = list ? 'Edit what I take' : 'List what I take';
 }
 
 const round = (n) => Math.round(n * 10) / 10;
@@ -212,21 +215,25 @@ $('zyn-strengths').addEventListener('click', (e) => {
   else if (mg) saveSetting('zynStrength', Number(mg));
 });
 
-// ---------- prayer ----------
+// ---------- prayer and supplements ----------
 
-$('prayer-list').addEventListener('click', (e) => {
-  const { prayer, answer } = e.target.closest('button')?.dataset ?? {};
-  if (!prayer) return;
-  const d = day(), yes = answer === 'yes';
-  change(() => {
-    const again = data.entries.get(C.prayerId(d))?.[prayer] === yes; // tapping the same answer clears it
-    return C.setPrayers(data.entries, d, { [prayer]: again ? null : yes }, `${C.PRAYERS[prayer]}: ${again ? 'cleared' : answer}`);
+const TITLES = { prayer: 'Prayer', supplements: 'Supplements' };
+for (const [type, names] of Object.entries(C.CHECKS)) {
+  $(`${type}-list`).addEventListener('click', (e) => {
+    const { key, answer } = e.target.closest('button')?.dataset ?? {};
+    if (!key) return;
+    const d = day(), yes = answer === 'yes';
+    change(() => {
+      const again = data.entries.get(C.checkId(type, d))?.[key] === yes; // tapping the same answer clears it
+      const name = type === 'prayer' ? names[key] : `${names[key]} supplements`;
+      return C.setChecks(data.entries, type, d, { [key]: again ? null : yes }, `${name}: ${again ? 'cleared' : answer}`);
+    });
   });
-});
-$('prayer-none').addEventListener('click', () => {
-  const d = day();
-  change(() => C.setPrayers(data.entries, d, { morning: false, evening: false, examen: false }, 'Prayer: none'));
-});
+  $(`${type}-none`).addEventListener('click', () => {
+    const d = day();
+    change(() => C.setChecks(data.entries, type, d, Object.fromEntries(Object.keys(names).map((k) => [k, false])), `${TITLES[type]}: none`));
+  });
+}
 
 // ---------- entry form ----------
 

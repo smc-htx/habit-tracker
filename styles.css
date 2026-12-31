@@ -110,6 +110,9 @@ dialog form, .stack { display: grid; gap: 14px; }
 .taps button { gap: 12px; }
 .taps button small:last-child { flex: none; }
 .taps span small { display: block; }
+.ask small { display: block; color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
+.ask > span:first-child { min-width: 0; }
+.links { display: flex; justify-content: space-between; gap: 12px; }
 .suggest { display: flex; flex-wrap: wrap; gap: 8px; }
 .suggest:empty { display: none; }
 .suggest button { min-height: 44px; padding: 0 14px; overflow-wrap: anywhere; }

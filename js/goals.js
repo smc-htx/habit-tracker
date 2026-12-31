@@ -5,7 +5,7 @@
 //           Weight versions also hold `better`. For a range, great and good are each [low, high].
 
 import * as D from './dates.js';
-import { sleepId, daySummary, weightId, prayerId, stepsId, readingOn, workoutSplit, PRAYERS } from './changes.js';
+import { sleepId, daySummary, weightId, checkId, stepsId, readingOn, workoutSplit, CHECKS } from './changes.js';
 
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -28,6 +28,9 @@ const time = {
 };
 const zyn = (key) => (entries, day) => { const s = daySummary(entries, 'zyn', day); return s.logged ? round1(s[key]) : null; };
 
+/** Once one of a day's questions is answered, any left unanswered count as not done. */
+const answeredYes = (type) => (entries, day) => { const r = entries.get(checkId(type, day)); return r ? Object.keys(CHECKS[type]).filter((k) => r[k]).length : null; };
+
 /** What can be measured. `value` gives one day's number, or null when it is not logged. */
 export const METRICS = {
   wake: { ...time, name: 'Wake time', card: 'sleep', parse: clockMinutes,
@@ -45,8 +48,9 @@ export const METRICS = {
     value: (e, day) => { const s = daySummary(e, 'alcohol', day); return s.logged ? s.count : null; } },
   prayer: { name: 'Prayers', card: 'prayer', input: 'number', better: 'higher', week: 'total', most: 3,
     format: (v) => String(round1(v)), toInput: String, parse: Number,
-    // Once one prayer is answered, any left unanswered count as not done.
-    value: (e, day) => { const p = e.get(prayerId(day)); return p ? Object.keys(PRAYERS).filter((k) => p[k]).length : null; } },
+    value: answeredYes('prayer') },
+  supplements: { name: 'Supplements', card: 'supplements', input: 'number', better: 'higher', week: 'total', most: 2,
+    format: (v) => String(round1(v)), toInput: String, parse: Number, value: answeredYes('supplements') },
   steps: { name: 'Steps', card: 'steps', input: 'number', better: 'higher', week: 'total',
     format: (v) => Math.round(v).toLocaleString('en-US'), toInput: String, parse: Number,
     value: (e, day) => e.get(stepsId(day))?.steps ?? null },

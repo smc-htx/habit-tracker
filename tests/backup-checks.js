@@ -11,7 +11,7 @@ function full() {
   const d = empty(), e = d.entries, day = '2026-12-29', today = '2026-12-30';
   run(d, C.setSleep(e, day, { bed: '23:15', wake: '06:45' })); run(d, C.setSleep(e, today, { bed: '00:30' }));
   run(d, C.tapAt(e, 'zyn', day, '01:30', 1.5)); run(d, C.tapAt(e, 'alcohol', day, '20:00')); run(d, C.setNone(e, 'alcohol', today, true));
-  run(d, C.setPrayers(e, day, { morning: true, evening: false }, 'x')); run(d, C.setSteps(e, day, 0)); run(d, C.setWeight(e, day, 180.4));
+  run(d, C.setChecks(e, 'prayer', day, { morning: true, evening: false }, 'x')); run(d, C.setChecks(e, 'supplements', day, { morning: true }, 'x')); run(d, C.setSupplementList(d, 'Vitamin D <b>&"', '')); run(d, C.setSteps(e, day, 0)); run(d, C.setWeight(e, day, 180.4));
   run(d, C.saveExercise(e, { day, kind: 'Walk <b>&"', minutes: 20 }));
   run(d, C.saveExercise(e, { day, kind: 'Weights', minutes: 30, effort: 'strength' }));
   run(d, C.saveReading(e, { day, via: 'print', minutes: null, pages: 9 })); run(d, C.saveReading(e, { day: today, via: 'audio', minutes: 5, pages: null }));

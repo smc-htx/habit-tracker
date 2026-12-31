@@ -301,7 +301,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
 
   const field = (label, id, attrs) => `<label>${label} <input id="${id}" autocomplete="off" ${attrs}></label>`;
   function valueField(metric, label, id, value) {
-    const unit = { minutes: ', in minutes', hours: ', in hours (7.5 is 7 h 30 min)', number: { 'Zyn mg': ', in mg', Prayers: ', prayers done', Weight: ', in lb' }[metric.name] ?? '', time: '', plain: '' }[metric.input];
+    const unit = { minutes: ', in minutes', hours: ', in hours (7.5 is 7 h 30 min)', number: { 'Zyn mg': ', in mg', Prayers: ', prayers done', Supplements: ', 1 for each of morning and evening', Weight: ', in lb' }[metric.name] ?? '', time: '', plain: '' }[metric.input];
     const v = value === undefined ? '' : `value="${metric.toInput(value)}"`;
     return field(`${label}${unit}`, id, metric.input === 'time' ? `type="time" ${v}` : `type="text" inputmode="decimal" ${v}`);
   }

@@ -81,19 +81,29 @@ export function removeTap(entries, id) {
 }
 
 export const PRAYERS = { morning: 'Morning prayer', evening: 'Evening prayer', examen: 'Examination of conscience' };
-export const prayerId = (day) => `prayer:${day}`;
+export const SUPPLEMENTS = { morning: 'Morning', evening: 'Evening' };
+/** Things answered Yes or No each day. One record per day holds all of a kind's answers. */
+export const CHECKS = { prayer: PRAYERS, supplements: SUPPLEMENTS };
+export const checkId = (type, day) => `${type}:${day}`;
 
 /** Answers are true, false, or missing when unanswered. `answers` holds only the ones being changed. */
-export function setPrayers(entries, day, answers, label) {
-  const id = prayerId(day);
+export function setChecks(entries, type, day, answers, label) {
+  const id = checkId(type, day), keys = Object.keys(CHECKS[type]);
   const saved = entries.get(id);
-  const after = { id, type: 'prayer', day };
-  for (const key of Object.keys(PRAYERS)) {
+  const after = { id, type, day };
+  for (const key of keys) {
     const answer = key in answers ? answers[key] : saved?.[key];
     if (typeof answer === 'boolean') after[key] = answer;
   }
-  const answered = Object.keys(PRAYERS).some((key) => key in after);
+  const answered = keys.some((key) => key in after);
   return { label, day, edits: [edit(entries, id, answered ? after : null)] };
+}
+
+/** Saves what you take in the morning and evening. Two blanks remove the list. */
+export function setSupplementList(data, morning, evening) {
+  const id = 'supplementList', before = data.meta.get(id) ?? null;
+  if ((before?.morning ?? '') === morning && (before?.evening ?? '') === evening) return null;
+  return { label: 'Supplement list changed', edits: [{ store: 'meta', id, before, after: morning || evening ? { id, morning, evening } : null }] };
 }
 
 export const weightId = (day) => `weight:${day}`;

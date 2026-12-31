@@ -4,7 +4,7 @@ import * as C from './changes.js';
 
 const $ = (id) => document.getElementById(id);
 /** Titles and exercise types are typed by hand, so they are always escaped before going into the page. */
-const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const esc = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const FIRST_KINDS = ['Weights', 'Run', 'Bike'];
 const pagesText = (n) => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
@@ -163,6 +163,20 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     });
   }
 
+  function supplementsForm() {
+    const list = getData().meta.get('supplementList');
+    openForm({
+      title: 'What I take',
+      body: `${box('Morning', 'log-morning', list?.morning, 'maxlength="300"')}${box('Evening', 'log-evening', list?.evening, 'maxlength="300"')}
+        <p class="note">Such as "Vitamin D, fish oil". This is a reminder on the card, and Yes means you took them all.</p>`,
+      onSave: () => {
+        const [morning, evening] = ['log-morning', 'log-evening'].map((k) => $(k).value.trim());
+        change(() => C.setSupplementList(getData(), morning, evening));
+        return '';
+      },
+    });
+  }
+
   // ---------- taps ----------
 
   $('log-form').addEventListener('submit', (e) => {
@@ -204,6 +218,7 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
       change(() => C.setNone(getData().entries, type, d, !getData().entries.has(C.noneId(type, d))));
     });
   }
+  $('supplements-edit').addEventListener('click', supplementsForm);
   $('finish-book').addEventListener('click', () => bookForm());
   $('finished-list').addEventListener('click', (e) => {
     const id = e.target.closest('button')?.dataset.id;

@@ -102,7 +102,7 @@ export function goalChecks(group) {
   group('Prayer', (check) => {
     const data = fresh();
     const g = goal(data, { metric: 'prayer', period: 'daily', start: '2026-12-21', great: 3, good: 2 });
-    const answer = (day, answers) => run(data, C.setPrayers(data.entries, day, answers, ''));
+    const answer = (day, answers) => run(data, C.setChecks(data.entries, 'prayer', day, answers, ''));
     const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };
     check('nothing answered is not logged', at('2026-12-28'), [null, null]);
     answer('2026-12-28', { morning: false, evening: false, examen: false });
@@ -159,6 +159,28 @@ export function goalChecks(group) {
     check('a new number replaces the old one, 0 is real, blank is not logged', [at('2026-12-28'), at('2026-12-29'), at(TODAY)], [[10000, 'great'], [0, 'bad'], [null, null]]);
     run(data, C.saveExercise(data.entries, { day: '2026-12-29', kind: 'Run', minutes: 30 }));
     check('workouts do not change steps', at('2026-12-29'), [0, 'bad']);
+  });
+
+  group('Supplements', (check) => {
+    const data = fresh();
+    const g = goal(data, { metric: 'supplements', period: 'daily', start: '2026-12-21', great: 2, good: 1 });
+    const answer = (day, answers) => run(data, C.setChecks(data.entries, 'supplements', day, answers, ''));
+    const at = (day) => { const r = G.dayResult(data, g, day, TODAY); return [r.value, r.rating]; };
+    run(data, C.setChecks(data.entries, 'prayer', '2026-12-28', { morning: true }, ''));
+    check('prayer does not count as supplements', at('2026-12-28'), [null, null]);
+    answer('2026-12-28', { morning: true });
+    check('morning alone is one', at('2026-12-28'), [1, 'good']);
+    answer('2026-12-28', { evening: true });
+    check('both are two', at('2026-12-28'), [2, 'great']);
+    answer('2026-12-29', { morning: false, evening: false });
+    check('none is a real zero', at('2026-12-29'), [0, 'bad']);
+    answer('2026-12-29', { morning: null, evening: null });
+    check('clearing both answers leaves nothing logged', at('2026-12-29'), [null, null]);
+    check('a goal above 2 a day is refused', G.cutoffProblem('supplements', 3, 1) !== '', true);
+    run(data, C.setSupplementList(data, 'Vitamin D', ''));
+    check('the list is saved, and saving it unchanged does nothing', [data.meta.get('supplementList').morning, C.setSupplementList(data, 'Vitamin D', '')], ['Vitamin D', null]);
+    run(data, C.setSupplementList(data, '', ''));
+    check('two blanks remove it', data.meta.size, 0);
   });
 
   group('Strength and cardio', (check) => {
