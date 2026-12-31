@@ -18,8 +18,13 @@ export function createBackupView({ getData, settle, saveSetting, replace }) {
     $('backup-last').textContent = last ? `Last backup: ${D.formatDay(last, long)}.` : 'No backup from this phone yet.';
     $('backup-check').hidden = !waiting;
     if (!waiting) return;
+    const { goalsOnly } = waiting;
+    $('backup-ask').textContent = goalsOnly ? 'Load these goals?' : 'Replace everything with this backup?';
+    $('backup-warn').textContent = goalsOnly ? 'Everything you have logged stays. Goals already in the app are replaced. You can undo it until you close the app.'
+      : 'This removes what is in the app now. You can undo it until you close the app.';
+    $('backup-replace').textContent = goalsOnly ? 'Load goals' : 'Replace';
     const { days, first, last: end, goals, books } = B.describe(waiting.data);
-    $('backup-found').textContent = `${waiting.made ? `Made ${D.formatDay(D.calendarDay(waiting.made), long)}. ` : ''}It holds ${count(days, 'day')} of entries${
+    $('backup-found').textContent = goalsOnly ? `This file holds ${count(goals, 'goal')} with their scheduled steps, and nothing else.` : `${waiting.made ? `Made ${D.formatDay(D.calendarDay(waiting.made), long)}. ` : ''}It holds ${count(days, 'day')} of entries${
       first ? ` (${D.formatDay(first, long)}${end === first ? '' : ` to ${D.formatDay(end, long)}`})` : ''}, ${count(goals, 'goal')} and ${count(books, 'book')}.`;
   }
 
@@ -63,10 +68,10 @@ export function createBackupView({ getData, settle, saveSetting, replace }) {
   $('backup-file').addEventListener('change', readFile);
   $('backup-cancel').addEventListener('click', () => { waiting = null; show(); });
   $('backup-replace').addEventListener('click', async () => {
-    const { data } = waiting;
+    const { data, goalsOnly } = waiting;
     waiting = null;
     await settle();
-    await replace(() => B.restore(getData(), data));
+    await replace(() => B.restore(getData(), data, goalsOnly));
     $('backup-dialog').close();
   });
 }

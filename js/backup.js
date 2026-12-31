@@ -4,12 +4,19 @@ import { PRAYERS } from './changes.js';
 
 export const STORES = ['entries', 'books', 'goals', 'cutoffs', 'meta'];
 const APP = 'habit-tracker', FORMAT = 1;
+/** A file of goals alone. It has its own format number so that older versions refuse it instead of erasing entries. */
+const GOALS_FORMAT = 2, GOAL_STORES = ['goals', 'cutoffs'];
 /** Belongs to this phone rather than to the backup. */
 const LOCAL = ['lastBackup'];
 
 export function writeBackup(data, now = new Date()) {
   const stores = Object.fromEntries(STORES.map((s) => [s, [...data[s].values()].filter((r) => !LOCAL.includes(r.id))]));
   return JSON.stringify({ app: APP, format: FORMAT, made: now.toISOString(), data: stores }, null, 1);
+}
+
+export function writeGoals(data, now = new Date()) {
+  const stores = Object.fromEntries(GOAL_STORES.map((s) => [s, [...data[s].values()]]));
+  return JSON.stringify({ app: APP, format: GOALS_FORMAT, made: now.toISOString(), data: stores }, null, 1);
 }
 
 // ---------- checking a file ----------
@@ -69,11 +76,13 @@ export function readBackup(file) {
   let backup;
   try { backup = JSON.parse(file); } catch { throw new Error('That is not a backup from this app. Nothing was changed.'); }
   if (backup?.app !== APP || !backup.data) throw new Error('That is not a backup from this app. Nothing was changed.');
-  if (backup.format !== FORMAT) throw new Error('This backup was made by a newer version of the app. Update the app, then try again.');
+  const goalsOnly = backup.format === GOALS_FORMAT;
+  if (backup.format !== FORMAT && !goalsOnly) throw new Error('This backup was made by a newer version of the app. Update the app, then try again.');
   const data = {};
   for (const store of STORES) {
-    if (!Array.isArray(backup.data[store])) throw damaged();
     data[store] = new Map();
+    if (goalsOnly && !GOAL_STORES.includes(store)) continue;
+    if (!Array.isArray(backup.data[store])) throw damaged();
     for (const record of backup.data[store]) {
       const clean = checked(store, record);
       if (data[store].has(clean.id)) throw damaged();
@@ -89,7 +98,7 @@ export function readBackup(file) {
   const current = data.meta.get('currentBook');
   if (current && !data.books.has(current.value)) throw damaged();
   const made = new Date(backup.made);
-  return { data, made: Number.isNaN(made.getTime()) ? null : made };
+  return { data, goalsOnly, made: Number.isNaN(made.getTime()) ? null : made };
 }
 
 /** What a backup holds, for the person to check before replacing anything. */
@@ -98,15 +107,15 @@ export function describe(data) {
   return { days: new Set(days).size, first: days[0] ?? null, last: days.at(-1) ?? null, goals: [...data.goals.values()].filter((g) => METRICS[g.metric]).length, books: data.books.size };
 }
 
-/** Replaces everything with the backup, as one change that can be undone. */
-export function restore(data, backup) {
+/** Replaces everything with the backup, or only the goals, as one change that can be undone. */
+export function restore(data, backup, goalsOnly = false) {
   const edits = [];
-  for (const store of STORES) {
+  for (const store of goalsOnly ? GOAL_STORES : STORES) {
     for (const [key, before] of data[store]) if (!backup[store].has(key) && !LOCAL.includes(key)) edits.push({ store, id: key, before, after: null });
     for (const [key, after] of backup[store]) {
       const before = data[store].get(key) ?? null;
       if (JSON.stringify(before) !== JSON.stringify(after)) edits.push({ store, id: key, before, after });
     }
   }
-  return edits.length ? { label: 'Backup restored', edits } : null;
+  return edits.length ? { label: goalsOnly ? 'Goals loaded' : 'Backup restored', edits } : null;
 }

@@ -105,6 +105,11 @@ export function createGoalsView({ getData, today, change, openDay }) {
     const data = getData();
     const goals = G.sortedGoals(data).filter((g) => G.activeOn(data, g, today()));
     const add = '<button class="wide" data-do="add">Add a goal</button>';
+    const soon = G.sortedGoals(data).filter((g) => !g.end || g.end >= today()).map((g) => ({ g, from: G.versions(data.cutoffs, g.id).map((c) => G.effectiveStart(g, c.start)).filter((d) => d > today()).sort()[0] }))
+      .filter(({ g, from }) => from && !goals.includes(g)).sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+    const coming = soon.length ? `<div class="card"><h2>Starting soon</h2><ul class="lines">${soon.map(({ g, from }) =>
+      `<li><button data-do="open" data-goal="${g.id}"><span>${goalName(g)}</span><small>${D.formatDay(from, withWeekday)}</small></button></li>`).join('')}</ul></div>` : '';
+    if (!goals.length && coming) return `${viewSwitch()}<h1 class="board-title">Dashboard</h1><div class="card"><p>Your goals have not started yet. Anything you log before then is saved.</p></div>${coming}${add}`;
     if (!goals.length) return `${viewSwitch()}<h1 class="board-title">Dashboard</h1><div class="card"><p>No goals yet. Add one, and this page will show how your days and weeks compare with it.</p></div>${add}`;
 
     const monday = D.weekStart(today()), before = D.addDays(monday, -7);
@@ -124,13 +129,13 @@ export function createGoalsView({ getData, today, change, openDay }) {
         ${score(day1, 'daily goals on target')}${tallyBar(day1, 'Not logged yet')}</div>` : ''}
       <div class="card"><div class="card-head"><h2>This week so far</h2><small>${weekRange(monday)}</small></div>
         ${hasDaily ? `${score(now.daily, 'daily results on target')}${tallyBar(now.daily, 'Not logged')}
-        <p class="note">${percent(now.daily) ?? 'Nothing'} on target so far. Last week: ${lastWeek ?? 'nothing logged'}.</p>
+        <p class="note">${percent(now.daily) ? `${percent(now.daily)} on target so far. ` : ''}Last week: ${lastWeek ?? 'nothing logged'}.</p>
         <ul class="strip">${strip}</ul>` : ''}
         ${weekly.length ? `<p class="weekly"><b>Weekly goals:</b> ${weekly.join(' · ')}</p>` : ''}</div>
       ${chartCard(data)}
       <table class="board"><thead><tr><th scope="col">Goal</th><th scope="col">Today</th><th scope="col">This week</th><th scope="col">Last week</th></tr></thead>
         <tbody>${goals.map((g) => boardRow(data, g, monday, before)).join('')}</tbody></table>
-      <p class="note">Day counts show days on target out of days logged. Tap a goal to open it, or a day to see its details.</p>${add}`;
+      <p class="note">Day counts show days on target out of days logged. Tap a goal to open it, or a day to see its details.</p>${coming}${add}`;
   }
 
   function boardRow(data, goal, monday, before) {

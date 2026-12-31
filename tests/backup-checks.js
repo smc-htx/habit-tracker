@@ -47,12 +47,25 @@ export function backupChecks(group) {
     check('restoring the same data changes nothing', B.restore(read, B.readBackup(B.writeBackup(read)).data), null);
   });
 
+  group('Loading goals only', (check) => {
+    const phone = full(), before = B.STORES.map((s) => JSON.stringify([...phone[s]]));
+    const file = empty();
+    C.applyTo(file, G.addGoal(file, { metric: 'steps', period: 'daily', start: '2027-01-04', great: 9, good: 5 }));
+    const got = B.readBackup(B.writeGoals(file));
+    check('it is recognized', [got.goalsOnly, B.readBackup(B.writeBackup(full())).goalsOnly], [true, false]);
+    const change = B.restore(phone, got.data, got.goalsOnly);
+    C.applyTo(phone, change);
+    check('goals and cutoffs are replaced', [phone.goals.size, phone.cutoffs.size], [1, 1]);
+    check('entries, books and settings are untouched', ['entries', 'books', 'meta'].map((s) => JSON.stringify([...phone[s]]) === before[B.STORES.indexOf(s)]), [true, true, true]);
+    check('an older app would refuse it', JSON.parse(B.writeGoals(file)).format !== 1, true);
+  });
+
   group('Files that are refused', (check) => {
     check('something else entirely', refused('hello'), OTHER);
     check("another app's file", refused('{"data":{}}'), OTHER);
     check('nothing at all', refused('null'), OTHER);
     check('cut short', refused(B.writeBackup(full()).slice(0, -40)), OTHER);
-    check('a later format', altered((d, b) => { b.format = 2; }), 'This backup was made by a newer version of the app');
+    check('a later format', altered((d, b) => { b.format = 3; }), 'This backup was made by a newer version of the app');
     check('a missing section', altered((d) => { delete d.goals; }), DAMAGED);
     check('a date that does not exist', altered((d) => { d.books[0].finished = '2026-02-30'; }), DAMAGED);
     check('a time that does not exist', altered((d) => { d.entries[0].wake = '25:00'; }), DAMAGED);

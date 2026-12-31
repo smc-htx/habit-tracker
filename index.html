@@ -190,12 +190,12 @@
     <p>Everything you log is only on this device. A backup is a file with all of it, so keep it somewhere private.</p>
     <p id="backup-last" class="note"></p>
     <button id="backup-export" class="primary full">Save a backup</button>
-    <button id="backup-import" class="secondary full">Restore from a backup</button>
+    <button id="backup-import" class="secondary full">Restore from a file</button>
     <input type="file" id="backup-file" accept=".json,application/json" aria-label="Backup file" hidden>
     <div id="backup-check" class="stack" hidden>
-      <h3>Replace everything with this backup?</h3>
+      <h3 id="backup-ask">Replace everything with this backup?</h3>
       <p id="backup-found"></p>
-      <p class="note">This removes what is in the app now. You can undo it until you close the app.</p>
+      <p id="backup-warn" class="note">This removes what is in the app now. You can undo it until you close the app.</p>
       <div class="actions"><button id="backup-replace" class="primary">Replace</button><button id="backup-cancel" class="secondary">Keep current</button></div>
     </div>
     <p id="backup-note" class="note" aria-live="polite"></p>
