@@ -13,6 +13,7 @@ function full() {
   run(d, C.tapAt(e, 'zyn', day, '01:30', 1.5)); run(d, C.tapAt(e, 'alcohol', day, '20:00')); run(d, C.setNone(e, 'alcohol', today, true));
   run(d, C.setPrayers(e, day, { morning: true, evening: false }, 'x')); run(d, C.setSteps(e, day, 0)); run(d, C.setWeight(e, day, 180.4));
   run(d, C.saveExercise(e, { day, kind: 'Walk <b>&"', minutes: 20 }));
+  run(d, C.saveExercise(e, { day, kind: 'Weights', minutes: 30, effort: 'strength' }));
   run(d, C.saveReading(d, { day, title: 'Book “one” é 📖', minutes: null, pages: 9 }, today));
   run(d, C.finishBook(d, C.currentBook(d).id, day)); run(d, C.saveReading(d, { day: today, title: 'Two', minutes: 5, pages: null }, today));
   const goal = (g) => run(d, G.addGoal(d, g)).edits[0].id;

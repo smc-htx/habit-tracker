@@ -119,10 +119,32 @@ export function setSteps(entries, day, steps) {
     edits: [edit(entries, id, steps === null ? null : { id, type: 'steps', day, steps })] };
 }
 
+/** What a workout can be marked as. Workouts logged before this existed have no mark. */
+export const EFFORTS = { strength: 'Strength', cardio: 'Cardio', other: 'Other' };
+const USUAL = { weights: 'strength', run: 'cardio', bike: 'cardio', walk: 'cardio' };
+
+/** The mark to suggest for a type: the one last used with it, or the usual one, or null. */
+export function suggestEffort(entries, kind) {
+  const same = (text) => text.trim().toLowerCase(), wanted = same(kind);
+  const last = [...entries.values()].filter((e) => e.type === 'exercise' && e.effort && same(e.kind) === wanted).sort((a, b) => b.at - a.at)[0];
+  return last?.effort ?? (Object.hasOwn(USUAL, wanted) ? USUAL[wanted] : null);
+}
+
+/** Sessions and minutes for each mark over some days. Workouts with no mark are under `unmarked`. */
+export function workoutSplit(entries, days) {
+  const split = {};
+  for (const e of entries.values()) {
+    if (e.type !== 'exercise' || !days.includes(e.day)) continue;
+    const s = split[e.effort ?? 'unmarked'] ??= { count: 0, minutes: 0 };
+    s.count += 1; s.minutes += e.minutes;
+  }
+  return split;
+}
+
 /** Adds a workout (saved as "exercise"), or replaces the one with this id. */
-export function saveExercise(entries, { id, day, kind, minutes }) {
+export function saveExercise(entries, { id, day, kind, minutes, effort }) {
   const old = id && entries.get(id);
-  const after = { id: id ?? newId(), type: 'exercise', day, at: old?.at ?? Date.now(), kind, minutes };
+  const after = { id: id ?? newId(), type: 'exercise', day, at: old?.at ?? Date.now(), kind, minutes, ...(effort && { effort }) };
   return { label: `${kind} ${old ? 'changed' : 'added'}, ${minutes} min`, day, edits: [edit(entries, after.id, after), ...clearNone(entries, 'exercise', day)] };
 }
 

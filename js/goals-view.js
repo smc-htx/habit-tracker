@@ -203,10 +203,10 @@ export function createGoalsView({ getData, today, change, openDay }) {
       rating = result(r, r.soFar, blankDay(r));
     } else {
       const w = G.weekResult(data, goal, D.weekStart(day()), today(), day());
-      const single = G.dayResult(data, goal, day(), today()).value;
+      const { value: single, other } = G.dayResult(data, goal, day(), today());
       value = w.value === null ? '' : m.format(w.value);
       rating = result(w, w.soFar, w.soFar ? 'Not logged yet' : 'Not logged');
-      extra = `<small>${w.soFar ? `Week's ${m.week} through ${D.formatDay(day(), { weekday: 'long' })}` : `Week's ${m.week}`}, ${loggedText(w)}</small>${m.weeklyOnly ? `<small>This day: ${single === null ? 'not logged' : m.format(single)}</small>` : ''}`;
+      extra = `<small>${w.soFar ? `Week's ${m.week} through ${D.formatDay(day(), { weekday: 'long' })}` : `Week's ${m.week}`}, ${loggedText(w)}</small>${m.weeklyOnly ? `<small>This day: ${single === null ? other ?? 'not logged' : m.format(single)}</small>` : ''}`;
     }
     return `<button class="goal-row" data-do="open" data-goal="${goal.id}">
       <span class="goal-top"><strong>${goalName(goal)}</strong><b class="value">${value}</b></span>
@@ -283,7 +283,7 @@ export function createGoalsView({ getData, today, change, openDay }) {
     return Array.from({ length: reach }, (_, i) => {
       const r = G.dayResult(data, goal, D.addDays(today(), -i), today());
       const right = goal.period === 'weekly' && r.value !== null ? '' : result(r, r.soFar, blankDay(r));
-      return `<li><button data-do="fix" data-day="${r.day}" data-goal="${goal.id}"><span>${D.formatDay(r.day, withWeekday)}${r.value === null ? '' : `<small>${metricOf(goal).format(r.value)}</small>`}</span>${right}</button></li>`;
+      return `<li><button data-do="fix" data-day="${r.day}" data-goal="${goal.id}"><span>${D.formatDay(r.day, withWeekday)}${r.value === null ? (goal.period === 'weekly' && r.other ? `<small>${r.other}</small>` : '') : `<small>${metricOf(goal).format(r.value)}</small>`}</span>${right}</button></li>`;
     }).join('');
   }
   function weekLines(data, goal) {

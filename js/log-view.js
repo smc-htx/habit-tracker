@@ -11,6 +11,7 @@ const pagesText = (n) => `${n} ${n === 1 ? 'page' : 'pages'}`;
 export function createLogView({ getData, day, today, change, total, setHtml }) {
   let submit = null;
   let remove = null;
+  let effort = null, effortChosen = false;
 
   // ---------- cards ----------
 
@@ -34,7 +35,13 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     const ex = C.daySummary(data.entries, 'exercise', day());
     total($('exercise-total'), !ex.logged ? null : ex.none ? '0' : D.formatDuration(ex.taps.reduce((n, t) => n + t.minutes, 0)));
     noneButton('exercise', live, ex.none, ex.count > 0);
-    setHtml($('exercise-list'), ex.taps.map((t) => `<li><button data-id="${t.id}"><span>${esc(t.kind)}</span><small>${D.formatDuration(t.minutes)} · Edit</small></button></li>`).join(''));
+    setHtml($('exercise-list'), ex.taps.map((t) => `<li><button data-id="${t.id}"><span>${esc(t.kind)}<small>${C.EFFORTS[t.effort] ?? 'Not marked'}</small></span><small>${D.formatDuration(t.minutes)} · Edit</small></button></li>`).join(''));
+
+    const monday = D.weekStart(day());
+    const split = C.workoutSplit(data.entries, [0, 1, 2, 3, 4, 5, 6].map((i) => D.addDays(monday, i)));
+    const parts = Object.entries({ ...C.EFFORTS, unmarked: 'Not marked' }).filter(([k]) => split[k]).map(([k, name]) => `${name} ${split[k].count} (${D.formatDuration(split[k].minutes)})`);
+    $('exercise-week').hidden = !parts.length;
+    $('exercise-week').textContent = `${monday === D.weekStart(today()) ? 'This week' : 'That week'}: ${parts.join(', ')}`;
 
     const read = C.readingOn(data.entries, day());
     total($('reading-total'), read.none ? '0' : read.sessions.length ? amount(read.minutes, read.pages) : null);
@@ -73,6 +80,15 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
   };
   const counts = (d) => `<p class="note">Counts toward ${D.formatDay(d)}.</p>`;
 
+  function showEffort(value) {
+    effort = value;
+    for (const b of $('log-form').querySelectorAll('[data-effort]')) b.setAttribute('aria-pressed', String(b.dataset.effort === value));
+  }
+  /** Fills in Strength or Cardio from the type, until you choose one yourself. */
+  function guessEffort() {
+    if (!effortChosen && $('log-kind')) showEffort(C.suggestEffort(getData().entries, $('log-kind').value));
+  }
+
   function exerciseForm(id) {
     const { entries } = getData();
     const old = id && entries.get(id);
@@ -81,17 +97,22 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     openForm({
       title: old ? 'Edit workout' : 'Add a workout',
       body: `${suggest('log-kind', [...new Set([...recent, ...FIRST_KINDS])].slice(0, 5))}
-        ${box('Type', 'log-kind', old?.kind, 'maxlength="60"')}${box('Minutes', 'log-minutes', old?.minutes, 'inputmode="numeric"')}${counts(d)}`,
+        ${box('Type', 'log-kind', old?.kind, 'maxlength="60"')}
+        <div class="switch three" role="group" aria-label="Strength or cardio">${Object.entries(C.EFFORTS).map(([k, name]) => `<button type="button" data-do="effort" data-effort="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
+        ${box('Minutes', 'log-minutes', old?.minutes, 'inputmode="numeric"')}${counts(d)}`,
       removeLabel: old && 'Remove this entry',
       onRemove: () => change(() => C.removeEntry(entries, id, 'Workout removed')),
       onSave: () => {
         const kind = $('log-kind').value.trim(), minutes = whole('log-minutes', 1440);
         if (!kind) return 'Enter a type, such as Weights.';
+        if (!effort) return 'Choose Strength, Cardio or Other.';
         if (!minutes) return 'Enter whole minutes, such as 30.';
-        change(() => C.saveExercise(getData().entries, { id, day: d, kind, minutes }));
+        change(() => C.saveExercise(getData().entries, { id, day: d, kind, minutes, effort }));
         return '';
       },
     });
+    effortChosen = Boolean(old?.effort);
+    if (effortChosen) showEffort(old.effort); else guessEffort();
   }
 
   function readingForm(id) {
@@ -148,11 +169,14 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     else $('log-dialog').close();
   });
   $('log-form').addEventListener('click', (e) => {
-    const { do: act, into, value } = e.target.closest('[data-do]')?.dataset ?? {};
-    if (act === 'pick') $(into).value = value;
+    const { do: act, into, value, effort: mark } = e.target.closest('[data-do]')?.dataset ?? {};
+    if (act === 'pick') { $(into).value = value; guessEffort(); }
+    if (act === 'effort') { effortChosen = true; showEffort(mark); }
     if (act === 'cancel') $('log-dialog').close();
     if (act === 'remove') { $('log-dialog').close(); remove(); }
   });
+
+  $('log-form').addEventListener('input', (e) => { if (e.target.id === 'log-kind') guessEffort(); });
 
   /** Saves the steps box when you leave it, or when the app is put away. */
   function commit() {

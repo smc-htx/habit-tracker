@@ -161,6 +161,31 @@ export function goalChecks(group) {
     check('workouts do not change steps', at('2026-12-29'), [0, 'bad']);
   });
 
+  group('Strength and cardio', (check) => {
+    const data = fresh();
+    const add = (day, kind, effort, minutes = 30) => run(data, C.saveExercise(data.entries, { day, kind, minutes, effort }));
+    const g = goal(data, { metric: 'strength', period: 'weekly', start: '2026-12-21', great: 3, good: 2 });
+    const week = () => { const w = G.weekResult(data, g, '2026-12-21', '2026-12-30'); return [w.value, w.rating, w.logged]; };
+    const on = (day) => { const r = G.dayResult(data, g, day, '2026-12-30'); return [r.value, r.other, r.rating]; };
+    check('nothing logged is not a zero', week(), [null, null, 0]);
+    add('2026-12-21', 'Weights', 'strength'); add('2026-12-22', 'Run', 'cardio');
+    check('cardio is logged but adds no strength session', week(), [1, 'bad', 2]);
+    run(data, C.setNone(data.entries, 'exercise', '2026-12-23', true));
+    check('a rest day is a real zero and never rated', on('2026-12-23'), [0, null, null]);
+    add('2026-12-24', 'Weights', 'strength');
+    check('two sessions are good', week(), [2, 'good', 4]);
+    add('2026-12-24', 'Kettlebell', 'strength');
+    check('two in one day are two sessions', week(), [3, 'great', 4]);
+    add('2026-12-25', 'Weights');
+    check('an older workout with no mark is pointed out, not counted', [on('2026-12-25'), week()], [[null, '1 workout not marked', null], [3, 'great', 4]]);
+    const minutes = goal(data, { metric: 'exercise', period: 'weekly', start: '2026-12-21', great: 300, good: 180 });
+    check('every kind still counts toward workout time', G.weekResult(data, minutes, '2026-12-21', '2026-12-30').value, 150);
+    check('the split adds up', C.workoutSplit(data.entries, ['2026-12-21', '2026-12-22', '2026-12-25']), { strength: { count: 1, minutes: 30 }, cardio: { count: 1, minutes: 30 }, unmarked: { count: 1, minutes: 30 } });
+    check('usual marks', ['weights ', 'Run', 'Yoga', 'constructor'].map((k) => C.suggestEffort(data.entries, k)), ['strength', 'cardio', null, null]);
+    add('2026-12-26', 'Yoga', 'other');
+    check('a new type remembers its mark', C.suggestEffort(data.entries, 'yoga'), 'other');
+  });
+
   group('Workout', (check) => {
     const data = fresh();
     const g = goal(data, { metric: 'exercise', period: 'daily', start: '2026-12-21', great: 30, good: 15 });

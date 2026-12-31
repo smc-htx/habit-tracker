@@ -1,6 +1,6 @@
 // Turns everything saved into one backup file, and checks a file carefully before it replaces anything.
 import { METRICS, cutoffProblem } from './goals.js';
-import { PRAYERS } from './changes.js';
+import { PRAYERS, EFFORTS } from './changes.js';
 
 export const STORES = ['entries', 'books', 'goals', 'cutoffs', 'meta'];
 const APP = 'habit-tracker', FORMAT = 1;
@@ -44,7 +44,7 @@ const ENTRIES = {
   prayer: { fields: Object.fromEntries(Object.keys(PRAYERS).map((k) => [k, maybe(yes)])), also: keyed('prayer') },
   steps: { fields: { steps: number }, also: keyed('steps') },
   weight: { fields: { pounds: number }, also: keyed('weight') },
-  exercise: { fields: { at: number, kind: text(5000), minutes: number } },
+  exercise: { fields: { at: number, kind: text(5000), minutes: number, effort: maybe(one(...Object.keys(EFFORTS))) } },
   reading: { fields: { at: number, book: id, minutes: orNull(number), pages: orNull(number) } },
   none: { fields: { of: one('zyn', 'alcohol', 'exercise', 'reading') }, also: (r) => r.id === `none:${r.of}:${r.day}` },
 };
