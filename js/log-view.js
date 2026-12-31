@@ -12,6 +12,7 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
   let submit = null;
   let remove = null;
   let effort = null, effortChosen = false;
+  let via = null;
 
   // ---------- cards ----------
 
@@ -46,11 +47,7 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     const read = C.readingOn(data.entries, day());
     total($('reading-total'), read.none ? '0' : read.sessions.length ? amount(read.minutes, read.pages) : null);
     noneButton('reading', live, read.none, read.sessions.length > 0);
-    setHtml($('reading-list'), read.sessions.map((t) => `<li><button data-id="${t.id}"><span>${esc(data.books.get(t.book)?.title ?? 'Untitled')}</span><small>${amount(t.minutes, t.pages)} · Edit</small></button></li>`).join(''));
-
-    const now = C.currentBook(data);
-    setHtml($('book-now'), now ? `<div class="book"><span><small>Current book</small><br>${esc(now.title)}</span>
-      <span><button class="link" data-book="edit" data-id="${now.id}">Edit</button> &nbsp; <button class="link" data-book="finish" data-id="${now.id}">Mark finished</button></span></div>` : '');
+    setHtml($('reading-list'), read.sessions.map((t) => `<li><button data-id="${t.id}"><span>${C.FORMATS[t.via] ?? 'Reading'}${t.book ? `<small>${esc(data.books.get(t.book)?.title ?? '')}</small>` : ''}</span><small>${amount(t.minutes, t.pages)} · Edit</small></button></li>`).join(''));
 
     const finished = [...data.books.values()].filter((b) => b.finished).sort((a, b) => (a.finished < b.finished ? 1 : -1));
     $('finished').hidden = !finished.length;
@@ -115,45 +112,52 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
     if (effortChosen) showEffort(old.effort); else guessEffort();
   }
 
+  function showVia(value) {
+    via = value;
+    for (const b of $('log-form').querySelectorAll('[data-do="via"]')) b.setAttribute('aria-pressed', String(b.dataset.value === value));
+    $('log-pages-row').hidden = value === 'audio';
+  }
+
   function readingForm(id) {
-    const data = getData();
-    const old = id && data.entries.get(id);
+    const { entries } = getData();
+    const old = id && entries.get(id);
     const d = old ? old.day : day();
-    const now = C.currentBook(data);
-    const others = [...data.books.values()].filter((b) => !b.finished).map((b) => b.title);
     openForm({
       title: old ? 'Edit reading' : 'Add reading',
-      body: `${box('Book', 'log-book', old ? data.books.get(old.book)?.title : now?.title, 'maxlength="200"')}
-        ${others.length > 1 ? suggest('log-book', others) : ''}
-        <div class="pair">${box('Minutes', 'log-minutes', old?.minutes, 'inputmode="numeric"')}${box('Pages', 'log-pages', old?.pages, 'inputmode="numeric"')}</div>
-        <p class="note">Fill in either one, or both. Reading goals use minutes.</p>${counts(d)}`,
+      body: `<div class="switch" role="group" aria-label="Audiobook or hardcover">${Object.entries(C.FORMATS).map(([k, name]) => `<button type="button" data-do="via" data-value="${k}" aria-pressed="false">${name}</button>`).join('')}</div>
+        ${box('Minutes', 'log-minutes', old?.minutes, 'inputmode="numeric"')}
+        <div id="log-pages-row">${box('Pages, if you like', 'log-pages', old?.pages, 'inputmode="numeric"')}
+        <p class="note">Reading goals use minutes.</p></div>${counts(d)}`,
       removeLabel: old && 'Remove this entry',
-      onRemove: () => change(() => C.removeEntry(data.entries, id, 'Reading removed')),
+      onRemove: () => change(() => C.removeEntry(getData().entries, id, 'Reading removed')),
       onSave: () => {
-        const title = $('log-book').value.trim(), minutes = whole('log-minutes', 1440), pages = whole('log-pages', 5000);
-        if (!title) return 'Enter the book title.';
+        const minutes = whole('log-minutes', 1440), pages = via === 'audio' ? null : whole('log-pages', 5000);
+        if (!via) return 'Choose Audiobook or Hardcover.';
         if (Number.isNaN(minutes) || Number.isNaN(pages)) return 'Use whole numbers, such as 20.';
-        if (!minutes && !pages) return 'Enter minutes or pages.';
-        change(() => C.saveReading(getData(), { id, day: d, title, minutes, pages }, today()));
+        if (!minutes && !pages) return via === 'audio' ? 'Enter minutes, such as 20.' : 'Enter minutes or pages.';
+        change(() => C.saveReading(getData().entries, { id, day: d, via, minutes, pages }));
         return '';
       },
     });
+    showVia(old ? old.via ?? null : C.lastFormat(entries));
   }
 
+  /** Adds a finished book, or edits the one with this id. */
   function bookForm(id) {
-    const data = getData(), book = data.books.get(id);
+    const data = getData(), book = id && data.books.get(id);
     openForm({
-      title: 'Edit book',
-      body: `${box('Title', 'log-book', book.title, 'maxlength="200"')}
-        ${book.finished ? `<label>Finished on <input id="log-finished" type="date" max="${today()}" value="${book.finished}"></label>
-        <p class="note">Clear the date to make this your current book again.</p>` : ''}`,
-      removeLabel: C.bookInUse(data, id) ? '' : 'Remove this book',
+      title: book ? 'Edit book' : 'Finished a book',
+      body: `${book ? '' : suggest('log-book', C.unfinished(data).map((b) => b.title))}
+        ${box('Title', 'log-book', book?.title, 'maxlength="200"')}
+        <label>Finished on <input id="log-finished" type="date" max="${today()}" value="${book?.finished ?? day()}"></label>`,
+      removeLabel: book && 'Remove this book',
       onRemove: () => change(() => C.removeBook(getData(), id)),
       onSave: () => {
-        const title = $('log-book').value.trim(), finished = (book.finished && $('log-finished').value) || null;
+        const title = $('log-book').value.trim(), finished = $('log-finished').value;
         if (!title) return 'Enter the book title.';
+        if (!finished) return 'Choose the date you finished it.';
         if (finished > today()) return 'That date has not happened yet.';
-        change(() => C.saveBook(getData(), id, title, finished));
+        change(() => (book ? C.saveBook(getData(), id, title, finished) : C.finishBook(getData(), title, finished)));
         return '';
       },
     });
@@ -171,6 +175,7 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
   $('log-form').addEventListener('click', (e) => {
     const { do: act, into, value, effort: mark } = e.target.closest('[data-do]')?.dataset ?? {};
     if (act === 'pick') { $(into).value = value; guessEffort(); }
+    if (act === 'via') showVia(value);
     if (act === 'effort') { effortChosen = true; showEffort(mark); }
     if (act === 'cancel') $('log-dialog').close();
     if (act === 'remove') { $('log-dialog').close(); remove(); }
@@ -199,12 +204,7 @@ export function createLogView({ getData, day, today, change, total, setHtml }) {
       change(() => C.setNone(getData().entries, type, d, !getData().entries.has(C.noneId(type, d))));
     });
   }
-  $('book-now').addEventListener('click', (e) => {
-    const { book, id } = e.target.closest('button')?.dataset ?? {};
-    const d = day();
-    if (book === 'finish') change(() => C.finishBook(getData(), id, d));
-    if (book === 'edit') bookForm(id);
-  });
+  $('finish-book').addEventListener('click', () => bookForm());
   $('finished-list').addEventListener('click', (e) => {
     const id = e.target.closest('button')?.dataset.id;
     if (id) bookForm(id);

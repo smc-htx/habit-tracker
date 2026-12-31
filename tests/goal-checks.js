@@ -200,27 +200,36 @@ export function goalChecks(group) {
   group('Reading', (check) => {
     const data = fresh();
     const g = goal(data, { metric: 'reading', period: 'daily', start: '2026-12-21', great: 30, good: 15 });
-    const read = (day, title, minutes, pages) => run(data, C.saveReading(data, { day, title, minutes, pages }, TODAY));
-    const now = () => C.currentBook(data)?.title ?? null;
-    read('2026-12-28', 'Book One', 20, null);
-    check('the first book becomes the current one', now(), 'Book One');
-    read('2026-12-29', 'book one', null, 12);
-    check('the same title is the same book, whatever the capitals', data.books.size, 1);
+    const read = (day, via, minutes, pages) => run(data, C.saveReading(data.entries, { day, via, minutes, pages }));
+    const all = () => JSON.stringify([[...data.books], [...data.meta], [...data.entries]]);
+    read('2026-12-28', 'audio', 20, null); read('2026-12-28', 'print', 15, 8);
+    check('audiobook and hardcover minutes add up', G.dayResult(data, g, '2026-12-28', TODAY).value, 35);
+    check('logging needs no book', data.books.size, 0);
+    read('2026-12-29', 'print', null, 12);
     const r = G.dayResult(data, g, '2026-12-29', TODAY);
     check('a day with only pages is shown but not rated', [r.value, r.other, r.rating], [null, '12 pages', null]);
     check('and is left out of the score', G.weekResult(data, g, '2026-12-28', TODAY).logged, 1);
-    const before = JSON.stringify([[...data.books], [...data.meta], [...data.entries]]);
-    const switched = read(TODAY, 'Book Two', 10, 5);
-    check('a new title today becomes the current book', now(), 'Book Two');
-    C.applyTo(data, C.reverse(switched));
-    check('undo removes the new book and brings the old one back', JSON.stringify([[...data.books], [...data.meta], [...data.entries]]), before);
-    run(data, C.finishBook(data, [...data.books.keys()][0], TODAY));
-    check('finishing clears the current book', now(), null);
-    read('2026-12-28', 'Book One', 5, null);
-    check('logging an earlier day keeps it finished', [data.books.size, now()], [1, null]);
-    run(data, C.saveBook(data, [...data.books.keys()][0], 'Book One', null));
-    check('clearing the finish date makes it current again', now(), 'Book One');
-    check('a book with entries cannot be removed', C.removeBook(data, [...data.books.keys()][0]), null);
+    run(data, C.finishBook(data, 'Book One', '2026-12-29'));
+    check('finishing adds the title and date', [...data.books.values()].map((b) => [b.title, b.finished]), [['Book One', '2026-12-29']]);
+    run(data, C.finishBook(data, 'Book One', TODAY));
+    check('reading it again later is a second finish', data.books.size, 2);
+
+    // Records exactly as the previous version saved them.
+    data.books.set('b9', { id: 'b9', title: 'Old Book', finished: null });
+    data.meta.set('currentBook', { id: 'currentBook', value: 'b9' });
+    data.entries.set('r9', { id: 'r9', type: 'reading', day: '2026-12-27', at: 5, book: 'b9', minutes: 30, pages: null });
+    check('older reading still counts', G.dayResult(data, g, '2026-12-27', TODAY).rating, 'great');
+    const before = all();
+    const done = run(data, C.finishBook(data, 'old book', TODAY));
+    check('a book already being tracked is finished, not added twice', [data.books.size, data.books.get('b9').finished, data.meta.size], [3, TODAY, 0]);
+    C.applyTo(data, C.reverse(done));
+    check('undo puts it back', all(), before);
+    run(data, C.saveReading(data.entries, { id: 'r9', day: '2026-12-27', via: 'audio', minutes: 25, pages: null }));
+    check('editing older reading keeps its book', [data.entries.get('r9').book, data.entries.get('r9').via], ['b9', 'audio']);
+    const kept = all(), gone = run(data, C.removeBook(data, 'b9'));
+    check('removing a book keeps the reading', [data.entries.get('r9').minutes, 'book' in data.entries.get('r9'), data.meta.size], [25, false, 0]);
+    C.applyTo(data, C.reverse(gone));
+    check('undo brings the book back', all().length, kept.length);
   });
 
   group('Dashboard', (check) => {
@@ -231,7 +240,7 @@ export function goalChecks(group) {
     goal(data, { metric: 'zynMg', period: 'weekly', start: '2026-12-21', great: 10, good: 20 });
     zyn(data, '2026-12-28', 5); zyn(data, '2026-12-29', 9); zyn(data, TODAY, 7);
     run(data, C.setSteps(data.entries, '2026-12-29', 12000));
-    run(data, C.saveReading(data, { day: '2026-12-29', title: 'Book', minutes: null, pages: 9 }, TODAY));
+    run(data, C.saveReading(data.entries, { day: '2026-12-29', via: 'print', minutes: null, pages: 9 }));
     check('a day counts only the daily goals in effect then', G.dayTally(data, '2026-12-28', TODAY), { great: 1, good: 0, bad: 0, unrated: 0, blank: 1 });
     check('pages only is logged without a rating', G.dayTally(data, '2026-12-29', TODAY), { great: 1, good: 0, bad: 1, unrated: 1, blank: 0 });
     check('today counts what is still to log', G.dayTally(data, TODAY, TODAY), { great: 0, good: 1, bad: 0, unrated: 0, blank: 2 });

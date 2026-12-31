@@ -1,6 +1,6 @@
 // Turns everything saved into one backup file, and checks a file carefully before it replaces anything.
 import { METRICS, cutoffProblem } from './goals.js';
-import { PRAYERS, EFFORTS } from './changes.js';
+import { PRAYERS, EFFORTS, FORMATS } from './changes.js';
 
 export const STORES = ['entries', 'books', 'goals', 'cutoffs', 'meta'];
 const APP = 'habit-tracker', FORMAT = 1;
@@ -45,7 +45,7 @@ const ENTRIES = {
   steps: { fields: { steps: number }, also: keyed('steps') },
   weight: { fields: { pounds: number }, also: keyed('weight') },
   exercise: { fields: { at: number, kind: text(5000), minutes: number, effort: maybe(one(...Object.keys(EFFORTS))) } },
-  reading: { fields: { at: number, book: id, minutes: orNull(number), pages: orNull(number) } },
+  reading: { fields: { at: number, book: maybe(id), via: maybe(one(...Object.keys(FORMATS))), minutes: orNull(number), pages: orNull(number) } },
   none: { fields: { of: one('zyn', 'alcohol', 'exercise', 'reading') }, also: (r) => r.id === `none:${r.of}:${r.day}` },
 };
 const metric = (v) => typeof v === 'string' && (Object.hasOwn(METRICS, v) || v === 'zynCount');
@@ -89,7 +89,7 @@ export function readBackup(file) {
       data[store].set(clean.id, clean);
     }
   }
-  for (const e of data.entries.values()) if (e.type === 'reading' && !data.books.has(e.book)) throw damaged();
+  for (const e of data.entries.values()) if (e.type === 'reading' && e.book !== undefined && !data.books.has(e.book)) throw damaged();
   for (const c of data.cutoffs.values()) {
     const goal = data.goals.get(c.goal);
     if (!goal || Array.isArray(c.great) !== (c.better === 'range') || Array.isArray(c.good) !== (c.better === 'range')) throw damaged();

@@ -153,58 +153,50 @@ export function removeEntry(entries, id, label) {
   return old ? { label, day: old.day, edits: [edit(entries, id, null)] } : null;
 }
 
-// ---------- books ----------
+// ---------- reading ----------
+
+/** How something was read. Reading logged before this existed has a book instead. */
+export const FORMATS = { audio: 'Audiobook', print: 'Hardcover' };
+
+/** The format used last, to suggest next time, or null. */
+export const lastFormat = (entries) =>
+  [...entries.values()].filter((e) => e.type === 'reading' && e.via).sort((a, b) => b.at - a.at)[0]?.via ?? null;
+
+/** Adds or replaces a reading session. An older session keeps its book. */
+export function saveReading(entries, { id, day, via, minutes, pages }) {
+  const old = id && entries.get(id);
+  const after = { id: id ?? newId(), type: 'reading', day, at: old?.at ?? Date.now(), ...(old?.book && { book: old.book }), via, minutes, pages };
+  return { label: old ? 'Reading changed' : 'Reading added', day, edits: [edit(entries, after.id, after), ...clearNone(entries, 'reading', day)] };
+}
+
+// ---------- finished books ----------
 
 const bookEdit = (data, id, after) => ({ store: 'books', id, before: data.books.get(id) ?? null, after });
-const currentEdit = (data, value) => ({ store: 'meta', id: 'currentBook', before: data.meta.get('currentBook') ?? null, after: value ? { id: 'currentBook', value } : null });
+/** Older versions remembered a current book. It is cleared once that book is finished or removed. */
+const forgetCurrent = (data, id) => {
+  const before = data.meta.get('currentBook');
+  return before?.value === id ? [{ store: 'meta', id: 'currentBook', before, after: null }] : [];
+};
+/** Books an older version was still tracking. */
+export const unfinished = (data) => [...data.books.values()].filter((b) => !b.finished);
 
-export function currentBook(data) {
-  const book = data.books.get(data.meta.get('currentBook')?.value);
-  return book && !book.finished ? book : null;
+/** Adds a title to the finished list, or finishes one an older version was tracking. */
+export function finishBook(data, title, day) {
+  const book = unfinished(data).find((b) => b.title.toLowerCase() === title.toLowerCase()) ?? { id: newId() };
+  return { label: 'Book finished', day, edits: [bookEdit(data, book.id, { id: book.id, title, finished: day }), ...forgetCurrent(data, book.id)] };
 }
 
-/** The book a title means on a day: one still being read, or one finished that day or later. */
-export function findBook(data, title, day) {
-  const same = [...data.books.values()].filter((b) => b.title.toLowerCase() === title.toLowerCase());
-  return same.find((b) => !b.finished) ?? same.find((b) => b.finished >= day) ?? null;
-}
-
-/** Adds or replaces a reading session. A new title becomes a new book. */
-export function saveReading(data, { id, day, title, minutes, pages }, today) {
-  const { entries } = data;
-  const old = id && entries.get(id);
-  const kept = old && data.books.get(old.book);
-  const found = kept?.title.toLowerCase() === title.toLowerCase() ? kept : findBook(data, title, day);
-  const book = found ?? { id: newId(), title, finished: null };
-  const after = { id: id ?? newId(), type: 'reading', day, at: old?.at ?? Date.now(), book: book.id, minutes, pages };
-  const edits = [edit(entries, after.id, after), ...clearNone(entries, 'reading', day)];
-  if (!found) edits.push(bookEdit(data, book.id, book));
-  if (!book.finished && currentBook(data)?.id !== book.id && (day === today || !currentBook(data))) edits.push(currentEdit(data, book.id));
-  return { label: old ? 'Reading changed' : 'Reading added', day, edits };
-}
-
-export function finishBook(data, id, day) {
-  const edits = [bookEdit(data, id, { ...data.books.get(id), finished: day })];
-  if (currentBook(data)?.id === id) edits.push(currentEdit(data, null));
-  return { label: 'Book finished', day, edits };
-}
-
-/** Changes a book's title or finish date. No finish date makes it the current book again. */
 export function saveBook(data, id, title, finished) {
   const old = data.books.get(id);
   if (old.title === title && old.finished === finished) return null;
-  const edits = [bookEdit(data, id, { ...old, title, finished })];
-  if (old.finished && !finished) edits.push(currentEdit(data, id));
-  return { label: 'Book changed', edits };
+  return { label: 'Book changed', edits: [bookEdit(data, id, { ...old, title, finished })] };
 }
 
-export const bookInUse = (data, id) => [...data.entries.values()].some((e) => e.type === 'reading' && e.book === id);
-
+/** Removes a book. Reading an older version logged against it stays, without the title. */
 export function removeBook(data, id) {
-  if (bookInUse(data, id)) return null;
-  const edits = [bookEdit(data, id, null)];
-  if (data.meta.get('currentBook')?.value === id) edits.push(currentEdit(data, null));
-  return { label: 'Book removed', edits };
+  const sessions = [...data.entries.values()].filter((e) => e.type === 'reading' && e.book === id);
+  return { label: 'Book removed', edits: [bookEdit(data, id, null), ...forgetCurrent(data, id),
+    ...sessions.map(({ book, ...rest }) => edit(data.entries, rest.id, rest))] };
 }
 
 /** A day's reading. Minutes or pages are null when none of the day's sessions gave them. */
